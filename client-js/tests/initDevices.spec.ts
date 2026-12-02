@@ -331,6 +331,51 @@ describe("PipecatClient — as-is vs by-the-flags connects", () => {
     expect(client.state).toBe("ready");
   });
 
+  test("a connection drop ends the session: the next connect() applies the flags again", async () => {
+    await client.connect();
+    transport.simulateDisconnect();
+    await client.connect();
+
+    expect(transport.initDevicesCallCount).toBe(2);
+  });
+
+  test("after a connection drop, initDevices() works again and a device call switches connect() to as-is", async () => {
+    await client.connect();
+    transport.simulateDisconnect();
+    await client.initDevices();
+    client.enableMic(false);
+    await client.connect();
+
+    expect(transport.initDevicesCallCount).toBe(2);
+    await client.disconnect();
+    await client.connect();
+    expect(transport.initDevicesCallCount).toBe(2);
+  });
+
+  test("a device call while startBot() waits on the bot doesn't switch connect() to as-is", async () => {
+    let respond!: (r: Response) => void;
+    const fetchMock = jest
+      .spyOn(globalThis, "fetch")
+      .mockReturnValue(new Promise<Response>((r) => (respond = r)));
+
+    try {
+      const connecting = client.startBotAndConnect({
+        endpoint: "https://example.invalid/start",
+      });
+      // Let startBot() apply the flags and reach the wait for the bot.
+      await new Promise((r) => setTimeout(r, 0));
+      client.enableMic(false);
+      respond(new Response("{}", { status: 200 }));
+      await connecting;
+    } finally {
+      fetchMock.mockRestore();
+    }
+    await client.disconnect();
+    await client.connect();
+
+    expect(transport.initDevicesCallCount).toBe(2);
+  });
+
   test("connect() still connects when the devices fail to start", async () => {
     transport.initDevicesShouldThrow = new Error("boom");
 

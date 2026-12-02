@@ -384,9 +384,10 @@ export class PipecatClient extends RTVIEventEmitter {
   private _devicesAsIs = false;
   // Whether this stretch between sessions has already used its
   // initDevices(): set by initDevices(), enableMic(), enableCam(), startBot()
-  // and connect(), cleared by disconnect().
+  // and connect(), cleared when the session ends.
   private _devicesTouched = false;
-  // From connect() until disconnect().
+  // From startBot() or connect() until disconnect() or the transport
+  // disconnecting on its own.
   private _inSession = false;
   // Whether the client has made any device call or connected, ever. Until
   // then isMicEnabled / isCamEnabled report the flags.
@@ -439,7 +440,8 @@ export class PipecatClient extends RTVIEventEmitter {
       },
       onDisconnected: () => {
         // The transport can disconnect without disconnect() being called, such
-        // as when the connection drops.
+        // as when the connection drops. Either way the session is over.
+        this._endSession();
         this._clearBotState();
         options?.callbacks?.onDisconnected?.();
         this.emit(RTVIEvent.Disconnected);
@@ -863,6 +865,9 @@ export class PipecatClient extends RTVIEventEmitter {
    */
   @transportAlreadyStarted
   public async startBot(startBotParams: APIRequest): Promise<unknown> {
+    // The session starts here, so device calls while waiting on the bot
+    // don't switch connect() to as-is.
+    this._inSession = true;
     // Turn the devices on by the flags now, as connect() would, so any
     // permission prompt comes up before the wait for the bot.
     await this._applyDeviceFlags();
@@ -1025,15 +1030,21 @@ export class PipecatClient extends RTVIEventEmitter {
    * Reset / reinitialize transport and abort any pending requests
    */
   public async disconnect(): Promise<void> {
-    // The next stretch before connect() starts fresh: initDevices() works
-    // again, and connect() applies the flags unless the client is as-is.
-    this._inSession = false;
-    this._devicesTouched = false;
+    this._endSession();
     this.stopUISnapshotStream();
     this._transport.startBotResponse = undefined;
     this._clearBotState();
     await this._transport.disconnect();
     this._messageDispatcher.disconnect();
+  }
+
+  /**
+   * The next stretch before connect() starts fresh: initDevices() works
+   * again, and connect() applies the flags unless the client is as-is.
+   */
+  private _endSession(): void {
+    this._inSession = false;
+    this._devicesTouched = false;
   }
 
   /**
@@ -1360,8 +1371,8 @@ export class PipecatClient extends RTVIEventEmitter {
    * Whether the mic is on. initDevices(), enableMic() and connect() set it
    * to what they ask for straight away, and it goes back to false if that
    * fails; otherwise it follows the device, and a disconnect() turns it off.
-   * Until the client's first device call or connect() it reports the
-   * enableMic flag, what those would turn on.
+   * Until the client's first device call, startBot() or connect() it
+   * reports the enableMic flag, what those would turn on.
    */
   public get isMicEnabled(): boolean {
     if (!this._devicesUsed) return this._options.enableMic ?? true;
@@ -1385,8 +1396,8 @@ export class PipecatClient extends RTVIEventEmitter {
 
   /**
    * Whether the cam is on; see isMicEnabled. Until the client's first device
-   * call or connect() it reports the enableCam flag, or false where the
-   * transport can't capture a cam.
+   * call, startBot() or connect() it reports the enableCam flag, or false
+   * where the transport can't capture a cam.
    */
   public get isCamEnabled(): boolean {
     if (!this._devicesUsed) {
