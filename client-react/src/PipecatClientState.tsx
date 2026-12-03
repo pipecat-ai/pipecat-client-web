@@ -5,7 +5,7 @@
  */
 
 import { RTVIEvent, TransportState } from "@pipecat-ai/client-js";
-import React, { createContext, useCallback, useState } from "react";
+import React, { createContext, useCallback, useEffect, useState } from "react";
 
 import { usePipecatClient } from "./usePipecatClient";
 import { useRTVIClientEvent } from "./useRTVIClientEvent";
@@ -56,29 +56,43 @@ export const PipecatClientStateProvider: React.FC<React.PropsWithChildren> = ({
   const [transportState, setTransportState] =
     useState<TransportState>("disconnected");
 
+  // The client is the source of truth: before any device call it reports
+  // the enableMic / enableCam flags, and a call about one device can change
+  // the other (e.g. a pre-join enableCam(true) leaves the mic off).
+  const readLocalMedia = useCallback(() => {
+    if (!client) return;
+    // Skip what the transport can't send, as reading it can log a warning.
+    const support = client.mediaSupport;
+    setIsCamEnabled(support?.cam !== false && (client.isCamEnabled ?? false));
+    setIsMicEnabled(client.isMicEnabled ?? false);
+    setIsScreenShareEnabled(
+      support?.screenShare !== false && (client.isSharingScreen ?? false)
+    );
+  }, [client]);
+
+  useEffect(readLocalMedia, [readLocalMedia]);
+
   useRTVIClientEvent(RTVIEvent.TransportStateChanged, (state) => {
     setTransportState(state);
-    if (state === "initialized" && client) {
-      setIsCamEnabled(client.isCamEnabled ?? false);
-      setIsMicEnabled(client.isMicEnabled ?? false);
-      setIsScreenShareEnabled(client.isSharingScreen ?? false);
-    }
+    readLocalMedia();
   });
 
   const enableCam = useCallback(
     (enabled: boolean) => {
       setIsCamEnabled(enabled);
       client?.enableCam?.(enabled);
+      readLocalMedia();
     },
-    [client]
+    [client, readLocalMedia]
   );
 
   const enableMic = useCallback(
     (enabled: boolean) => {
       setIsMicEnabled(enabled);
       client?.enableMic?.(enabled);
+      readLocalMedia();
     },
-    [client]
+    [client, readLocalMedia]
   );
 
   const enableScreenShare = useCallback(
