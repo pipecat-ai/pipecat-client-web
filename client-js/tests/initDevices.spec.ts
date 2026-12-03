@@ -376,6 +376,27 @@ describe("PipecatClient — as-is vs by-the-flags connects", () => {
     expect(transport.initDevicesCallCount).toBe(2);
   });
 
+  test("a failed startBot() ends the session (its fatal error disconnects): a device call after it switches connect() to as-is", async () => {
+    const fetchMock = jest
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("network down"));
+
+    try {
+      await expect(
+        client.startBot({ endpoint: "https://example.invalid/start" })
+      ).rejects.toThrow("network down");
+    } finally {
+      fetchMock.mockRestore();
+    }
+    console.log("DBG after startBot", transport.initDevicesCallCount, client.state);
+    client.enableMic(false);
+    await client.disconnect();
+    await client.connect();
+    console.log("DBG end", transport.initDevicesCallCount);
+
+    expect(transport.initDevicesCallCount).toBe(1);
+  });
+
   test("connect() still connects when the devices fail to start", async () => {
     transport.initDevicesShouldThrow = new Error("boom");
 

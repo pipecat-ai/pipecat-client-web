@@ -1372,7 +1372,9 @@ export class PipecatClient extends RTVIEventEmitter {
    * to what they ask for straight away, and it goes back to false if that
    * fails; otherwise it follows the device, and a disconnect() turns it off.
    * Until the client's first device call, startBot() or connect() it
-   * reports the enableMic flag, what those would turn on.
+   * reports the enableMic flag, what those would turn on. After that it
+   * doesn't go back to the flag: between sessions it's false, even when the
+   * next connect() will turn the mic on by the flag.
    */
   public get isMicEnabled(): boolean {
     if (!this._devicesUsed) return this._options.enableMic ?? true;
