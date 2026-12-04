@@ -329,6 +329,13 @@ export interface PipecatClientOptions {
   disconnectOnBotDisconnect?: boolean;
 
   /**
+   * Time in milliseconds to wait for bot-ready after client-ready is sent.
+   * Defaults to 30000. Set to 0, Infinity or a value above 2^31-1 to wait
+   * without a deadline.
+   */
+  connectionTimeoutMs?: number;
+
+  /**
    * The endpoint to POST file uploads to when a file passed to sendFile()
    * is too large to send inline. A fileUploadUrl advertised by the
    * start-bot response takes precedence over this, since the backend may
@@ -338,11 +345,19 @@ export interface PipecatClientOptions {
   fileUploadEndpoint?: string | URL;
 }
 
+// setTimeout fires immediately for delays above this.
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 abstract class RTVIEventEmitter extends (EventEmitter as unknown as new () => TypedEmitter<RTVIEvents>) {}
 
 export class PipecatClient extends RTVIEventEmitter {
   protected _options: PipecatClientOptions;
-  private _connectResolve: ((value: BotReadyData) => void) | undefined;
+  private _pendingConnection:
+    | {
+        resolve: (value: BotReadyData) => void;
+        reject: (reason: unknown) => void;
+      }
+    | undefined;
   protected _transport: Transport;
   protected _transportWrapper: TransportWrapper;
   protected _disconnectOnBotDisconnect: boolean;
@@ -441,6 +456,11 @@ export class PipecatClient extends RTVIEventEmitter {
       onDisconnected: () => {
         // The transport can disconnect without disconnect() being called, such
         // as when the connection drops. Either way the session is over.
+        this._pendingConnection?.reject(
+          new RTVIErrors.TransportStartError(
+            "Transport disconnected before the bot was ready."
+          )
+        );
         this._endSession();
         this._clearBotState();
         options?.callbacks?.onDisconnected?.();
@@ -911,7 +931,10 @@ export class PipecatClient extends RTVIEventEmitter {
    * NOTE: `connectParams` as type `ConnectionEndpoint` IS NOW DEPRECATED. If you
    * want to authenticate and connect to a bot in one step, use
    * `startBotAndConnect()` instead.
-   * @returns The `connect` method returns a Promise that resolves to an unknown value.
+   * @returns The bot's ready data once the RTVI handshake completes.
+   * Rejects on connection failure, if the transport disconnects, or if
+   * bot-ready doesn't arrive within connectionTimeoutMs. Rejects with
+   * ConnectionCancelledError if disconnect() is called first.
    */
   @transportAlreadyStarted
   public async connect(
@@ -924,23 +947,73 @@ export class PipecatClient extends RTVIEventEmitter {
       return this.startBotAndConnect(connectParams as APIRequest);
     }
 
-    // Establish transport session and await bot ready signal
+    if (this._pendingConnection) {
+      throw new RTVIErrors.BotAlreadyStartedError();
+    }
+
     return new Promise((resolve, reject) => {
-      (async () => {
-        this._connectResolve = resolve;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = () => {
+        clearTimeout(timer);
+        if (this._pendingConnection === pending) {
+          this._pendingConnection = undefined;
+        }
+      };
+      const pending = {
+        resolve: (data: BotReadyData) => {
+          cleanup();
+          resolve(data);
+        },
+        reject: (error: unknown) => {
+          cleanup();
+          reject(error);
+        },
+      };
+      this._pendingConnection = pending;
 
-        this._inSession = true;
-        await this._applyDeviceFlags();
+      const fail = (error: unknown) => {
+        // A cancelled attempt may finish after a new attempt has started.
+        if (this._pendingConnection !== pending) return;
+        pending.reject(error);
+        void this.disconnect().catch((disconnectError) => {
+          logger.warn(
+            "Failed to disconnect after connection error",
+            disconnectError
+          );
+        });
+      };
 
+      void (async () => {
         try {
+          this._inSession = true;
+          await this._applyDeviceFlags();
+          if (this._pendingConnection !== pending) return;
           await this._transport.connect(
             connectParams as TransportConnectionParams
           );
+          if (this._pendingConnection !== pending) return;
           await this._transport.sendReadyMessage();
-        } catch (e) {
-          void this.disconnect();
-          reject(e);
-          return;
+          // bot-ready may already have arrived.
+          if (this._pendingConnection !== pending) return;
+
+          // Connecting and waiting for the bot's media are up to the
+          // transport, so the deadline only covers the client-ready ->
+          // bot-ready round trip.
+          let timeoutMs = this._options.connectionTimeoutMs ?? 30_000;
+          if (!(timeoutMs >= 0)) {
+            logger.warn(
+              `Invalid connectionTimeoutMs ${timeoutMs}, using 30000 instead`
+            );
+            timeoutMs = 30_000;
+          }
+          if (timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS) {
+            timer = setTimeout(
+              () => fail(new RTVIErrors.ConnectionTimeoutError()),
+              timeoutMs
+            );
+          }
+        } catch (error) {
+          fail(error);
         }
       })();
     });
@@ -1030,6 +1103,7 @@ export class PipecatClient extends RTVIEventEmitter {
    * Reset / reinitialize transport and abort any pending requests
    */
   public async disconnect(): Promise<void> {
+    this._pendingConnection?.reject(new RTVIErrors.ConnectionCancelledError());
     this._endSession();
     this.stopUISnapshotStream();
     this._transport.startBotResponse = undefined;
@@ -1816,7 +1890,7 @@ export class PipecatClient extends RTVIEventEmitter {
             `[Pipecat Client] Bot protocol version ${data.version} is older than this client (${RTVI_PROTOCOL_VERSION}). Compatibility issues may occur.`
           );
         }
-        this._connectResolve?.(ev.data as BotReadyData);
+        this._pendingConnection?.resolve(ev.data as BotReadyData);
         this._options.callbacks?.onBotReady?.(ev.data as BotReadyData);
         break;
       }
