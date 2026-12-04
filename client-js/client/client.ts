@@ -446,6 +446,15 @@ export class PipecatClient extends RTVIEventEmitter {
         const data = message.data as ErrorData;
         if (data?.fatal) {
           logger.error("Fatal error reported. Disconnecting...");
+          // A failure, not a cancellation: settle connect() before disconnect()
+          // would reject it with ConnectionCancelledError.
+          this._pendingConnection?.reject(
+            new RTVIErrors.RTVIError(
+              data.error ??
+                data.message ??
+                "Fatal error before the bot was ready."
+            )
+          );
           void this.disconnect();
         }
       },
@@ -562,6 +571,13 @@ export class PipecatClient extends RTVIEventEmitter {
         this.emit(RTVIEvent.BotDisconnected, p);
         if (this._disconnectOnBotDisconnect) {
           logger.info("Bot disconnected. Disconnecting client...");
+          // A deliberate end, not a failure. Settle connect() first so the
+          // message says the bot left, not that disconnect() was called.
+          this._pendingConnection?.reject(
+            new RTVIErrors.ConnectionCancelledError(
+              "Bot disconnected before it was ready."
+            )
+          );
           void this.disconnect();
         }
       },
@@ -934,7 +950,8 @@ export class PipecatClient extends RTVIEventEmitter {
    * @returns The bot's ready data once the RTVI handshake completes.
    * Rejects on connection failure, if the transport disconnects, or if
    * bot-ready doesn't arrive within connectionTimeoutMs. Rejects with
-   * ConnectionCancelledError if disconnect() is called first.
+   * ConnectionCancelledError if disconnect() is called or the bot leaves
+   * first.
    */
   @transportAlreadyStarted
   public async connect(
