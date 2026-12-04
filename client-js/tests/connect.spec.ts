@@ -111,6 +111,44 @@ describe("connect promise lifecycle", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  test.each([
+    ["error", { error: "bot crashed", fatal: true }],
+    ["deprecated message", { message: "bot crashed", fatal: true }],
+  ])(
+    "a fatal error before bot-ready rejects as a failure (%s field)",
+    async (_field, data) => {
+      const connection = client.connect();
+      const rejected = expect(connection).rejects.toThrow("bot crashed");
+      await jest.advanceTimersByTimeAsync(0);
+      transport.handleMessage({
+        label: "rtvi-ai",
+        id: "err",
+        type: RTVIMessageType.ERROR,
+        data,
+      });
+      await rejected;
+      await expect(connection).rejects.not.toBeInstanceOf(
+        ConnectionCancelledError
+      );
+      expect(transport._disconnect).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    }
+  );
+
+  test("the bot leaving before bot-ready rejects as cancelled", async () => {
+    const connection = client.connect();
+    const rejected = expect(connection).rejects.toBeInstanceOf(
+      ConnectionCancelledError
+    );
+    await jest.advanceTimersByTimeAsync(0);
+    transport.simulateBotDisconnect({ id: "bot", local: false, name: "bot" });
+    await rejected;
+    await expect(connection).rejects.toThrow(
+      "Bot disconnected before it was ready."
+    );
+    expect(transport._disconnect).toHaveBeenCalledTimes(1);
+  });
+
   test("uses the configured connection timeout", async () => {
     client = new PipecatClient({ transport, connectionTimeoutMs: 100 });
     const connection = client.connect();
