@@ -1,0 +1,303 @@
+/**
+ * Copyright (c) 2024, Daily.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from "@jest/globals";
+
+import { PipecatClient } from "../client";
+import {
+  ConnectionCancelledError,
+  ConnectionTimeoutError,
+  RTVIMessageType,
+  TransportStartError,
+} from "../rtvi";
+import { TransportStub } from "./stubs/transport";
+
+describe("connect promise lifecycle", () => {
+  let transport: TransportStub;
+  let client: PipecatClient;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    transport = new TransportStub();
+    jest.spyOn(transport, "initDevices").mockResolvedValue(undefined);
+    jest.spyOn(transport, "_connect").mockResolvedValue(undefined);
+    jest.spyOn(transport, "_disconnect").mockResolvedValue(undefined);
+    jest.spyOn(transport, "sendReadyMessage").mockResolvedValue(undefined);
+    client = new PipecatClient({ transport });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  test("waits for bot-ready rather than transport readiness", async () => {
+    const settled = jest.fn();
+    const connection = client.connect();
+    void connection.then(settled);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(transport.sendReadyMessage).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
+
+    const data = { version: "2.4.0" };
+    transport.handleMessage({
+      label: "rtvi-ai",
+      id: "ready",
+      type: RTVIMessageType.BOT_READY,
+      data,
+    });
+    await expect(connection).resolves.toEqual(data);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("rejects if the bot-ready handshake never arrives", async () => {
+    const connection = client.connect();
+    const rejected = expect(connection).rejects.toBeInstanceOf(
+      ConnectionTimeoutError
+    );
+    await jest.advanceTimersByTimeAsync(30_000);
+    await rejected;
+    expect(transport._disconnect).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("a device that fails to start doesn't stop the connection", async () => {
+    jest
+      .mocked(transport.initDevices)
+      .mockRejectedValue(new Error("microphone unavailable"));
+    const connection = client.connect();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(transport.initDevices).toHaveBeenCalledTimes(1);
+    expect(transport._connect).toHaveBeenCalledTimes(1);
+    expect(transport.sendReadyMessage).toHaveBeenCalledTimes(1);
+
+    transport.handleMessage({
+      label: "rtvi-ai",
+      id: "ready",
+      type: RTVIMessageType.BOT_READY,
+      data: { version: "2.4.0" },
+    });
+    await expect(connection).resolves.toEqual({ version: "2.4.0" });
+  });
+
+  test("rejects when disconnected before bot-ready", async () => {
+    const connection = client.connect();
+    const rejected = expect(connection).rejects.toBeInstanceOf(
+      ConnectionCancelledError
+    );
+    await jest.advanceTimersByTimeAsync(0);
+    await client.disconnect();
+    await rejected;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("rejects when the transport disconnects before bot-ready", async () => {
+    const connection = client.connect();
+    const rejected =
+      expect(connection).rejects.toBeInstanceOf(TransportStartError);
+    await jest.advanceTimersByTimeAsync(0);
+    transport.simulateDisconnect();
+    await rejected;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test.each([
+    ["error", { error: "bot crashed", fatal: true }],
+    ["deprecated message", { message: "bot crashed", fatal: true }],
+  ])(
+    "a fatal error before bot-ready rejects as a failure (%s field)",
+    async (_field, data) => {
+      const connection = client.connect();
+      const rejected = expect(connection).rejects.toThrow("bot crashed");
+      await jest.advanceTimersByTimeAsync(0);
+      transport.handleMessage({
+        label: "rtvi-ai",
+        id: "err",
+        type: RTVIMessageType.ERROR,
+        data,
+      });
+      await rejected;
+      await expect(connection).rejects.not.toBeInstanceOf(
+        ConnectionCancelledError
+      );
+      expect(transport._disconnect).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    }
+  );
+
+  test("the bot leaving before bot-ready rejects as cancelled", async () => {
+    const connection = client.connect();
+    const rejected = expect(connection).rejects.toBeInstanceOf(
+      ConnectionCancelledError
+    );
+    await jest.advanceTimersByTimeAsync(0);
+    transport.simulateBotDisconnect({ id: "bot", local: false, name: "bot" });
+    await rejected;
+    await expect(connection).rejects.toThrow(
+      "Bot disconnected before it was ready."
+    );
+    expect(transport._disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  test("uses the configured connection timeout", async () => {
+    client = new PipecatClient({ transport, connectionTimeoutMs: 100 });
+    const connection = client.connect();
+    const rejected = expect(connection).rejects.toBeInstanceOf(
+      ConnectionTimeoutError
+    );
+    await jest.advanceTimersByTimeAsync(100);
+    await rejected;
+  });
+
+  test.each(["_connect", "sendReadyMessage"] as const)(
+    "rejects %s failures and clears the deadline",
+    async (method) => {
+      const error = new Error("transport failure");
+      jest.mocked(transport[method]).mockRejectedValue(error);
+      const connection = client.connect();
+      const rejected = expect(connection).rejects.toBe(error);
+      await jest.advanceTimersByTimeAsync(0);
+      await rejected;
+      expect(transport._disconnect).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    }
+  );
+
+  test.each(["_connect", "sendReadyMessage"] as const)(
+    "does not start the deadline until client-ready is sent (%s)",
+    async (method) => {
+      let finish!: () => void;
+      jest.mocked(transport[method]).mockReturnValue(
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        })
+      );
+      const settled = jest.fn();
+      const connection = client.connect();
+      connection.catch(settled);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(settled).not.toHaveBeenCalled();
+      expect(jest.getTimerCount()).toBe(0);
+
+      finish();
+      const rejected = expect(connection).rejects.toBeInstanceOf(
+        ConnectionTimeoutError
+      );
+      await jest.advanceTimersByTimeAsync(30_000);
+      await rejected;
+      expect(transport._disconnect).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test.each([0, Infinity, 2 ** 31])(
+    "connectionTimeoutMs %p waits without a deadline",
+    async (connectionTimeoutMs) => {
+      client = new PipecatClient({ transport, connectionTimeoutMs });
+      const settled = jest.fn();
+      const connection = client.connect();
+      void connection.then(settled, settled);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(jest.getTimerCount()).toBe(0);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(settled).not.toHaveBeenCalled();
+
+      transport.handleMessage({
+        label: "rtvi-ai",
+        id: "ready",
+        type: RTVIMessageType.BOT_READY,
+        data: { version: "2.4.0" },
+      });
+      await expect(connection).resolves.toEqual({ version: "2.4.0" });
+    }
+  );
+
+  test.each([-1, NaN])(
+    "invalid connectionTimeoutMs %p falls back to 30 seconds",
+    async (connectionTimeoutMs) => {
+      client = new PipecatClient({ transport, connectionTimeoutMs });
+      const connection = client.connect();
+      const rejected = expect(connection).rejects.toBeInstanceOf(
+        ConnectionTimeoutError
+      );
+      await jest.advanceTimersByTimeAsync(30_000);
+      await rejected;
+    }
+  );
+
+  test("bot-ready before sendReadyMessage resolves leaves no deadline", async () => {
+    jest.mocked(transport.sendReadyMessage).mockImplementation(async () => {
+      transport.handleMessage({
+        label: "rtvi-ai",
+        id: "ready",
+        type: RTVIMessageType.BOT_READY,
+        data: { version: "2.4.0" },
+      });
+    });
+    const connection = client.connect();
+    await jest.advanceTimersByTimeAsync(0);
+    await expect(connection).resolves.toEqual({ version: "2.4.0" });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("disconnect() while devices start cancels the attempt", async () => {
+    let finishInit!: () => void;
+    jest.mocked(transport.initDevices).mockReturnValue(
+      new Promise((resolve) => {
+        finishInit = resolve;
+      })
+    );
+    const connection = client.connect();
+    const rejected = expect(connection).rejects.toBeInstanceOf(
+      ConnectionCancelledError
+    );
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(transport.initDevices).toHaveBeenCalledTimes(1);
+    expect(transport._connect).not.toHaveBeenCalled();
+    expect(transport._disconnect).not.toHaveBeenCalled();
+    await client.disconnect();
+    await rejected;
+    finishInit();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(transport._connect).not.toHaveBeenCalled();
+  });
+
+  test("an old attempt's rejection cannot disconnect a new connection", async () => {
+    let failOldAttempt!: (error: Error) => void;
+    jest.mocked(transport._connect).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        failOldAttempt = reject;
+      })
+    );
+    const first = client.connect();
+    const rejected = expect(first).rejects.toBeInstanceOf(
+      ConnectionCancelledError
+    );
+    await jest.advanceTimersByTimeAsync(0);
+    await client.disconnect();
+    await rejected;
+
+    const second = client.connect();
+    await jest.advanceTimersByTimeAsync(0);
+    failOldAttempt(new Error("late connection failure"));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(transport._disconnect).toHaveBeenCalledTimes(1);
+    transport.handleMessage({
+      label: "rtvi-ai",
+      id: "ready",
+      type: RTVIMessageType.BOT_READY,
+      data: { version: "2.4.0" },
+    });
+    await expect(second).resolves.toEqual({ version: "2.4.0" });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+});

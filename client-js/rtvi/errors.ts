@@ -22,6 +22,16 @@ export class ConnectionTimeoutError extends RTVIError {
   }
 }
 
+/**
+ * The session was ended deliberately, by the app or the bot, before
+ * bot-ready.
+ */
+export class ConnectionCancelledError extends RTVIError {
+  constructor(message?: string | undefined) {
+    super(message ?? "disconnect() was called before the bot was ready.");
+  }
+}
+
 export class StartBotError extends RTVIError {
   readonly error: string = "invalid-request-error";
   constructor(message?: string | undefined, status?: number) {
