@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ⚠ BREAKING CHANGES
 
-* **client-js:** subsequent connects() no longer turn on mic/cam based off their state on the previous disconect(). Instead, depending on use of methods like initDevices()/enableMic()/enableCam() outside a session, they will either keep the state they were in prior to connect() or use the constructor flags. Also, after a call to initDevices(), enableMic(), enableCam(), or connect(), isMicEnabled / isCamEnabled will now always report current state. Before, depending on call state, they might have represented intended state or what state might happen on connect().
+* **client-js:** subsequent `connects()` no longer turn on mic/cam based off their state on the previous `disconnect()`. Instead, depending on use of methods like `initDevices()`/`enableMic()`/`enableCam()` outside a session, they will either keep the state they were in prior to `connect()` or use the constructor flags. Also, after a call to `initDevices()`, `enableMic()`, `enableCam()`, or `connect()`, `isMicEnabled` / `isCamEnabled` will now always report current state. Before, depending on call state, they might have represented intended state or what state might happen on `connect()`.
 
 ### Features
 
