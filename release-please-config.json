@@ -6,6 +6,7 @@
   "pull-request-title-pattern": "chore: release${component} ${version}",
   "packages": {
     "client-js": {
+      "release-as": "1.19.0",
       "component": "client-js",
       "package-name": "@pipecat-ai/client-js",
       "changelog-path": "CHANGELOG.md"

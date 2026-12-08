@@ -5,28 +5,6 @@ All notable changes to **Pipecat Client JS** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.18.0...client-js-v2.0.0) (2026-12-07)
-
-### ⚠ BREAKING CHANGES
-
-* **client-js:** subsequent `connects()` no longer turn on mic/cam based off their state on the previous `disconnect()`. Instead, depending on use of methods like `initDevices()`/`enableMic()`/`enableCam()` outside a session, they will either keep the state they were in prior to `connect()` or use the constructor flags. Also, after a call to `initDevices()`, `enableMic()`, `enableCam()`, or `connect()`, `isMicEnabled` / `isCamEnabled` will now always report current state. Before, depending on call state, they might have represented intended state or what state might happen on `connect()`.
-
-### Features
-
-* `PipecatClient` now supports a pre-join experience without requiring `initDevices()`. If the app calls `initDevices()`, `enableMic()` or `enableCam()` before `connect()`, then `connect()` (and `startBot()` / `startBotAndConnect()`) leaves the devices exactly as the app set them, for the life of the client. Without such a call, each `connect()` turns the devices on according to the `enableMic` / `enableCam` constructor options. See [client methods](https://docs.pipecat.ai/api-reference/client/js/client-methods). ([85755ad](https://github.com/pipecat-ai/pipecat-client-web/commit/85755addd82186866554ada8177568ca1545f027))
-* `isMicEnabled` and `isCamEnabled` now report the `enableMic` / `enableCam` options until the client's first device call or `connect()` (`isCamEnabled` is `false` when the transport can't capture video), so a pre-join UI can show the right state before any device starts. After that they report whether the device is on, as tracked by the transport. ([4156791](https://github.com/pipecat-ai/pipecat-client-web/commit/41567918d764bd7b9fbc530485c0a36519737a12))
-
-### Changed
-
-* `initDevices()` now runs once between sessions. After any `initDevices()`, `enableMic()`, `enableCam()` or `connect()`, further calls only re-emit the available mics, cams and speakers until `disconnect()`. To recover a device that failed to start, call `enableMic(true)` / `enableCam(true)` instead of calling `initDevices()` again. ([85755ad](https://github.com/pipecat-ai/pipecat-client-web/commit/85755addd82186866554ada8177568ca1545f027))
-* When the app hasn't made a device call before connecting, `connect()` after a `disconnect()` turns the devices on again according to `enableMic` / `enableCam`, instead of skipping device initialization on reconnect. `connect()` and `startBot()` no longer use `needsInit()` to make this decision. ([85755ad](https://github.com/pipecat-ai/pipecat-client-web/commit/85755addd82186866554ada8177568ca1545f027))
-
-### Bug Fixes
-
-* **client-js:** reject connect() with the bot's reason when it errors or leaves first ([e651299](https://github.com/pipecat-ai/pipecat-client-web/commit/e651299b6407ef003352202997ea575c01e547b5))
-* **client-js:** settle failed and stalled connection attempts ([22daa6a](https://github.com/pipecat-ai/pipecat-client-web/commit/22daa6a98a42cfa96be4c9d3601bc614d8a9441e))
-* `connect()` no longer hangs when the devices fail to start during connection; the failure is logged and the connection proceeds. ([85755ad](https://github.com/pipecat-ai/pipecat-client-web/commit/85755addd82186866554ada8177568ca1545f027))
-
 ## [1.18.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.17.0...client-js-v1.18.0) (2026-11-25)
 
 
