@@ -5,6 +5,26 @@ All notable changes to **Pipecat Client JS** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.18.0...client-js-v1.19.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **client-js:** subsequent connects() no longer turn on mic/cam based off their state on the previous disconect(). Instead, depending on use of methods like initDevices()/enableMic()/enableCam() outside a session, they will either keep the state they were in prior to connect() or use the constructor flags. Also, after a call to initDevices(), enableMic(), enableCam(), or connect(), isMicEnabled / isCamEnabled will now always report current state. Before, depending on call state, they might have represented intended state or what state might happen on connect().
+
+### Features
+
+* **client-js:** connect() keeps pre-join device state ([39ae1ce](https://github.com/pipecat-ai/pipecat-client-web/commit/39ae1ce661299d01f3fd5b09558292187e709453))
+* **client-js:** isMicEnabled / isCamEnabled report whether the device is on ([d424bb1](https://github.com/pipecat-ai/pipecat-client-web/commit/d424bb1b3bbc8266ed0b24eaa749bd5231422742))
+
+
+### Bug Fixes
+
+* Back up to 1.18. 2.0 was a mistake ([9e72926](https://github.com/pipecat-ai/pipecat-client-web/commit/9e72926bac4574f603e7e4295c2d85cd23bccaed))
+* **client-js:** end the session on a dropped connection and start it in startBot() ([6a15ab0](https://github.com/pipecat-ai/pipecat-client-web/commit/6a15ab071a0b0aa1aea757168c2b1c5c5a706f89))
+* **client-js:** reject connect() with the bot's reason when it errors or leaves first ([e651299](https://github.com/pipecat-ai/pipecat-client-web/commit/e651299b6407ef003352202997ea575c01e547b5))
+* **client-js:** settle failed and stalled connection attempts ([22daa6a](https://github.com/pipecat-ai/pipecat-client-web/commit/22daa6a98a42cfa96be4c9d3601bc614d8a9441e))
+
 ## [1.18.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.17.0...client-js-v1.18.0) (2026-11-25)
 
 
