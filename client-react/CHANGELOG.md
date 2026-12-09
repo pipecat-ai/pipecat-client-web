@@ -7,10 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.12.1](https://github.com/pipecat-ai/pipecat-client-web/compare/client-react-v1.12.0...client-react-v1.12.1) (2026-12-09)
 
-
 ### Bug Fixes
 
-* **client-react:** read the mic, cam and screen share state from the client ([623346c](https://github.com/pipecat-ai/pipecat-client-web/commit/623346cbdc6f440c0ee4954450d97b253359e5a0))
+* `usePipecatClientMicControl()`, `usePipecatClientCamControl()` and `usePipecatClientScreenShareControl()` (and `PipecatClientMicToggle` / `PipecatClientCamToggle`) now read `isMicEnabled`, `isCamEnabled` and `isSharingScreen` from the client when they mount, on every transport state change, and after each `enableMic()` / `enableCam()` call. Previously they read them only when the transport reached `initialized`. Pre-join toggles now show the right state before connecting; with `@pipecat-ai/client-js` 1.19.0 or later, that's the `enableMic` / `enableCam` options until the first device call. ([623346c](https://github.com/pipecat-ai/pipecat-client-web/commit/623346cbdc6f440c0ee4954450d97b253359e5a0))
 
 ## [1.12.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-react-v1.11.0...client-react-v1.12.0) (2026-11-23)
 
