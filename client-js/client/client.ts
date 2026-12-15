@@ -601,11 +601,17 @@ export class PipecatClient extends RTVIEventEmitter {
         options?.callbacks?.onBotInterrupted?.();
         this.emit(RTVIEvent.BotInterrupted);
       },
-      // Transports report the levels they measure as local and remote ones.
-      // The bot is the remote participant they play.
-      onRemoteAudioLevel: (level, p) => {
+      onClientUserAudioLevel: (level) => {
+        options?.callbacks?.onClientUserAudioLevel?.(level);
+        this.emit(RTVIEvent.ClientUserAudioLevel, level);
+      },
+      onClientBotAudioLevel: (level) => {
         options?.callbacks?.onClientBotAudioLevel?.(level);
         this.emit(RTVIEvent.ClientBotAudioLevel, level);
+      },
+      // Older transports report the user's level as local and the bot's as remote.
+      onRemoteAudioLevel: (level, p) => {
+        wrappedCallbacks.onClientBotAudioLevel?.(level);
         this._warnIfDeprecatedInUse(
           "onRemoteAudioLevel",
           RTVIEvent.RemoteAudioLevel,
@@ -615,8 +621,7 @@ export class PipecatClient extends RTVIEventEmitter {
         this.emit(RTVIEvent.RemoteAudioLevel, level, p);
       },
       onLocalAudioLevel: (level) => {
-        options?.callbacks?.onClientUserAudioLevel?.(level);
-        this.emit(RTVIEvent.ClientUserAudioLevel, level);
+        wrappedCallbacks.onClientUserAudioLevel?.(level);
         this._warnIfDeprecatedInUse(
           "onLocalAudioLevel",
           RTVIEvent.LocalAudioLevel,
