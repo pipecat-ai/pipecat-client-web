@@ -59,6 +59,8 @@ export class MessageDispatcher {
     try {
       this._sendMethod(message);
     } catch (e) {
+      // Do not let a timeout or disconnect reject the unused promise later.
+      this._queue = this._queue.filter((queued) => queued.message !== message);
       logger.error("[MessageDispatcher] Error sending message", e);
       return Promise.reject(e);
     }
