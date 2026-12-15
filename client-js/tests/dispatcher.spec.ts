@@ -17,6 +17,32 @@ describe("MessageDispatcher", () => {
     dispatcher = undefined;
   });
 
+  test("removes a request when sending throws, without dropping earlier requests", async () => {
+    const error = new Error("Transport closed");
+    const sendMethod = jest
+      .fn<(message: RTVIMessage) => void>()
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {
+        throw error;
+      });
+    dispatcher = new MessageDispatcher(sendMethod);
+
+    const pending = dispatcher.dispatch({ t: "ping", d: null });
+    const sent = sendMethod.mock.calls[0][0];
+    await expect(dispatcher.dispatch({ t: "failed", d: null })).rejects.toBe(
+      error
+    );
+
+    const response = new RTVIMessage(
+      RTVIMessageType.SERVER_RESPONSE,
+      { t: "ping", d: "pong" },
+      sent.id
+    );
+    dispatcher.resolve(response);
+    await expect(pending).resolves.toBe(response);
+    expect(dispatcher["_queue"]).toHaveLength(0);
+  });
+
   test("rejects pending requests on disconnect", async () => {
     dispatcher = new MessageDispatcher(() => {});
 
