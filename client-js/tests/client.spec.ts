@@ -1333,6 +1333,36 @@ describe("User input and bot output", () => {
     }
   );
 
+  test.each([
+    {
+      callback: "onClientUserAudioLevel",
+      event: RTVIEvent.ClientUserAudioLevel,
+    },
+    {
+      callback: "onClientBotAudioLevel",
+      event: RTVIEvent.ClientBotAudioLevel,
+    },
+  ] as const)(
+    "a transport reporting $callback also emits $event",
+    async ({ callback, event }) => {
+      const onLevel = jest.fn();
+      const callbackClient = new PipecatClient({
+        transport,
+        callbacks: { [callback]: onLevel },
+      });
+      await callbackClient.connect();
+      const onEvent = jest.fn();
+      callbackClient.on(event, onEvent);
+
+      transport["_callbacks"][callback]?.(0.4);
+
+      expect(onLevel).toHaveBeenCalledTimes(1);
+      expect(onLevel).toHaveBeenCalledWith(0.4);
+      expect(onEvent).toHaveBeenCalledTimes(1);
+      expect(onEvent).toHaveBeenCalledWith(0.4);
+    }
+  );
+
   test("the transport's local level is reported as the client's user audio level", async () => {
     const onClientUserAudioLevel = jest.fn();
     const onLocalAudioLevel = jest.fn();
