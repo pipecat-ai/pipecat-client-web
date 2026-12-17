@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+import type { TranscriptionSpeaker } from "@pipecat-ai/client-js";
 import { atom } from "jotai";
 
 import type { BotOutputMessageCursor } from "./botOutput";
@@ -38,6 +39,8 @@ export type ExpressionEvent = {
   partIndex: number;
   /** How much of that part had been spoken. */
   charIndex: number;
+  /** Which of the bot's voices performed it, when it speaks with several. */
+  speaker?: TranscriptionSpeaker;
 };
 
 /**

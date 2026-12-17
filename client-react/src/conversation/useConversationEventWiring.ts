@@ -272,7 +272,8 @@ export function useConversationEventWiring() {
               set,
               data.text,
               outputType,
-              data.segment_id
+              data.segment_id,
+              data.speaker
             );
             return;
           }

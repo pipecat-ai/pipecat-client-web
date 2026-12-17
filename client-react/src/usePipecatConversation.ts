@@ -102,8 +102,9 @@ interface Props {
    * Give each speaker's run of a turn a message of its own: of the user's
    * speech, when the bot's STT service tells speakers apart with diarization,
    * and of the bot's, when it speaks with several voices (RTVI 2.5.0+). Each
-   * such message has the run's `speaker`, and every one but a turn's last is
-   * final.
+   * such message has the run's `speaker`. Each of the user's runs but a
+   * turn's last is final; the bot's runs are final when its turn is, since
+   * its speech can still be catching up with a run's text.
    *
    * It affects `messages` only: `onMessageCreated` and `onMessageUpdated`
    * report each whole turn as one message, whose parts each carry their
@@ -259,6 +260,7 @@ export const usePipecatConversation = ({
           segment_id: event.segment_id,
           displayMode:
             getTypeMetadata(event.outputType)?.displayMode ?? "inline",
+          ...(event.speaker && { speaker: event.speaker }),
         });
 
         // Convert parts to BotOutputText format based on position state

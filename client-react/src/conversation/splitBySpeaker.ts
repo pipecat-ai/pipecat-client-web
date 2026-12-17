@@ -20,8 +20,11 @@ const splitCache = new WeakMap<ConversationMessage, ConversationMessage[]>();
  *
  * The first message keeps the original's `createdAt`; each later one takes its
  * first part's, moved a millisecond past the message before it when it isn't
- * already later. Every message but the last is final, since only the last
- * part of a message still changes.
+ * already later. For the user, every message but the last is final, since
+ * only the last part of a user message still changes. For the bot, every
+ * message keeps the turn's `final`: its text runs ahead of its speech, so an
+ * earlier voice's run can still be spoken after the next voice's text
+ * arrives.
  *
  * The split is kept for each message object, so an unchanged message gives
  * back the same messages.
@@ -71,7 +74,10 @@ function splitIntoRuns(message: ConversationMessage): ConversationMessage[] {
       ...message,
       parts,
       createdAt,
-      final: index === runs.length - 1 ? message.final : true,
+      final:
+        index === runs.length - 1 || message.role === "assistant"
+          ? message.final
+          : true,
       ...(speaker && { speaker }),
     };
   });
