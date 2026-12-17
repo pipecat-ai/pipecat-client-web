@@ -17,6 +17,7 @@ import { PipecatClient } from "../client";
 import {
   ConnectionCancelledError,
   ConnectionTimeoutError,
+  RTVIEvent,
   RTVIMessageType,
   TransportStartError,
 } from "../rtvi";
@@ -127,6 +128,31 @@ describe("connect promise lifecycle", () => {
     transport.simulateDisconnect();
     expect(jest.getTimerCount()).toBe(0);
     await rejected;
+  });
+
+  test("disconnect also rejects requests sent while clearing bot delivery", async () => {
+    jest.mocked(transport.sendReadyMessage).mockRestore();
+    jest.mocked(transport._disconnect).mockRestore();
+    await client.connect();
+    transport.handleMessage({
+      label: "rtvi-ai",
+      id: "spoken",
+      type: RTVIMessageType.BOT_OUTPUT,
+      data: { text: "Hi", output_type: "sentence", delivery: ["calm"] },
+    });
+    const rejected = jest.fn();
+    client.on(RTVIEvent.BotDeliveryUpdated, () => {
+      void client.sendClientRequest("ping", {}).catch(rejected);
+    });
+
+    const done = client.disconnect();
+    await jest.runOnlyPendingTimersAsync();
+    await done;
+    expect(jest.getTimerCount()).toBe(0);
+    expect(rejected.mock.calls[0]?.[0]).toMatchObject({
+      type: RTVIMessageType.ERROR_RESPONSE,
+      data: { error: "Disconnected before response was received" },
+    });
   });
 
   test.each([

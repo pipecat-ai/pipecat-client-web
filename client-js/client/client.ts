@@ -471,6 +471,7 @@ export class PipecatClient extends RTVIEventEmitter {
           )
         );
         this._endSession();
+        this._messageDispatcher?.disconnect();
         this._clearBotState();
         options?.callbacks?.onDisconnected?.();
         this.emit(RTVIEvent.Disconnected);
@@ -1131,6 +1132,7 @@ export class PipecatClient extends RTVIEventEmitter {
     this._transport.startBotResponse = undefined;
     this._clearBotState();
     await this._transport.disconnect();
+    this._messageDispatcher.disconnect();
   }
 
   /**
@@ -1138,7 +1140,6 @@ export class PipecatClient extends RTVIEventEmitter {
    * again, and connect() applies the flags unless the client is as-is.
    */
   private _endSession(): void {
-    this._messageDispatcher?.disconnect();
     this._inSession = false;
     this._devicesTouched = false;
   }
