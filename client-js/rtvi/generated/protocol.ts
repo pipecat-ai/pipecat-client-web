@@ -1,10 +1,10 @@
 /**
- * Generated from rtvi/spec/2.4.0/rtvi.asyncapi.json by
+ * Generated from rtvi/spec/2.5.0/rtvi.asyncapi.json by
  * scripts/rtvi-protocol.mjs. Do not edit; run `npm run rtvi:generate`.
  */
 
 /** The protocol version this file describes. */
-export const PROTOCOL_VERSION = "2.4.0";
+export const PROTOCOL_VERSION = "2.5.0";
 
 /**
  * One node in the UI accessibility snapshot tree.
@@ -222,6 +222,10 @@ export interface ProtocolBotOutputMessageData {
    * **(2.3.0+)** The delivery of the text just spoken, by its universal names, such as `["warm", "emphasis"]`, empty for the voice's baseline. They change within a segment where its delivery does, so a segment's `"new"` message has none. Present in expressive conversation (alpha).
    */
   delivery?: string[];
+  /**
+   * **(2.5.0+)** Who says the text, when the bot speaks with several voices, such as two podcast hosts: their name, and their place among the bot's voices, numbered from 1. Every message about one segment carries the same speaker.
+   */
+  speaker?: ProtocolTranscriptionSpeaker;
 }
 
 /**
@@ -1038,15 +1042,15 @@ export interface ProtocolToast {
 }
 
 /**
- * A speaker an STT service's diarization told apart in a transcription stream.
+ * A speaker: a user an STT service's diarization told apart, or a voice of the bot.
  */
 export interface ProtocolTranscriptionSpeaker {
   /**
-   * The provider's label for the speaker (e.g. `"A"`, `"S1"`, `"2"`).
+   * The provider's label for a transcribed speaker (e.g. `"A"`, `"S1"`, `"2"`), or the name of one of the bot's speakers.
    */
   label: string;
   /**
-   * The speaker's place in the order speakers first appeared, starting at `1`.
+   * The speaker's place, starting at `1`: in the order transcribed speakers first appeared, or among the bot's speakers.
    */
   number: number;
 }

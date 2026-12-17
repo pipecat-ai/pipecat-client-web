@@ -234,6 +234,10 @@ export type RTVIEventCallbacks = Partial<{
   onUserTranscript: (data: TranscriptData) => void;
   onUserInput: (data: UserInputData) => void;
   onUserLlmText: (data: UserLLMTextData) => void;
+  /**
+   * The bot's output. For a bot that speaks with several voices, `speaker`
+   * says which one says the text (RTVI 2.5.0+).
+   */
   onBotOutput: (data: BotOutputData) => void;
   /**
    * The bot's delivery changed, in expressive conversation (RTVI 2.3.0+).

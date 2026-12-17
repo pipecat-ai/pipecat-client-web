@@ -1032,6 +1032,23 @@ describe("User input and bot output", () => {
     expect(eventData?.aggregated_by).toBe(BotOutputType.WORD);
   });
 
+  test("bot output keeps the speaker of a bot with several voices", () => {
+    let eventData: BotOutputData | undefined;
+    client.on(RTVIEvent.BotOutput, (d) => {
+      eventData = d;
+    });
+
+    transport.handleMessage(
+      serverMessage(RTVIMessageType.BOT_OUTPUT, {
+        text: "oh no",
+        output_type: BotOutputType.BACKCHANNEL,
+        speaker: { label: "Nolan", number: 2 },
+      })
+    );
+
+    expect(eventData?.speaker).toEqual({ label: "Nolan", number: 2 });
+  });
+
   test.each([
     [{ output_type: "code", text_type: "sentence" }, "code"],
     [{ output_type: "code", aggregated_by: "word" }, "code"],
