@@ -255,6 +255,26 @@ describe("backchannels", () => {
     ]);
   });
 
+  it("keeps the speaker of a voice reacting while another speaks", () => {
+    const w = renderConversation();
+    const nolan = { label: "Nolan", number: 2 };
+    w.emit(RTVIEvent.BotReady, { version: "2.5.0" });
+    w.emit(RTVIEvent.BotStartedSpeaking);
+    w.emit(
+      RTVIEvent.BotOutput,
+      segment("Oh no.", 1, "backchannel", {
+        spoken_status: "new",
+        speaker: nolan,
+      })
+    );
+
+    const [reaction] = w.probes.included.messages;
+    expect(reaction.backchannel).toBe(true);
+    expect(reaction.speaker).toEqual(nolan);
+    expect(reaction.parts[0].speaker).toEqual(nolan);
+    expect(w.probes.default.messages).toEqual([]);
+  });
+
   it("reports backchannels to onMessageCreated only with includeBackchannel", () => {
     const w = backchannelWhileUserTalks();
 

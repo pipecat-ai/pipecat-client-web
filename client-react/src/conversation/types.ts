@@ -138,8 +138,9 @@ export interface ConversationMessagePart {
    */
   displayMode?: "inline" | "block";
   /**
-   * For a part of the user's speech, who said it, when the bot's STT service
-   * tells speakers apart with diarization. One user message can hold parts
+   * Who said this part: for the user's speech, when the bot's STT service
+   * tells speakers apart with diarization; for the bot's, which of its voices,
+   * when it speaks with several (RTVI 2.5.0+). One message can hold parts
    * from several speakers; `usePipecatConversation`'s `splitBySpeaker` gives
    * each speaker's run of parts a message of its own.
    */
@@ -171,9 +172,11 @@ export interface ConversationMessage {
   /** Function call data, present only when role is "function_call" */
   functionCall?: FunctionCallData;
   /**
-   * True for a backchannel: a short acknowledgment said while the other side
-   * talks, such as the user's "mhm" or the bot's "Mm-hmm.". Backchannels are
-   * only in `usePipecatConversation`'s messages with `includeBackchannel`.
+   * True for a backchannel: a short acknowledgment said while someone else
+   * talks, such as the user's "mhm", the bot's "Mm-hmm.", or, for a bot that
+   * speaks with several voices, one voice's "oh no" while another speaks.
+   * Backchannels are only in `usePipecatConversation`'s messages with
+   * `includeBackchannel`.
    */
   backchannel?: boolean;
   /**
@@ -184,8 +187,9 @@ export interface ConversationMessage {
   /** For a user message added by the conversation's `sendText()`, whether the bot received it. */
   status?: SentTextStatus;
   /**
-   * With `usePipecatConversation`'s `splitBySpeaker`, the speaker of this
-   * user message's parts. Its last part may have no speaker yet while it is
+   * Who said this message: with `usePipecatConversation`'s `splitBySpeaker`,
+   * the speaker of its parts, and for a backchannel, its speaker when the bot
+   * names one. A user message's last part may have no speaker yet while it is
    * interim. Absent otherwise.
    */
   speaker?: TranscriptionSpeaker;

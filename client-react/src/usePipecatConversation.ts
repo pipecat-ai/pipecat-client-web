@@ -99,13 +99,14 @@ interface Props {
    */
   includeExpressionEvents?: boolean;
   /**
-   * Give each speaker's run of the user's speech a message of its own, when
-   * the bot's STT service tells speakers apart with diarization. Each such
-   * message has the run's `speaker`, and every one but a turn's last is
+   * Give each speaker's run of a turn a message of its own: of the user's
+   * speech, when the bot's STT service tells speakers apart with diarization,
+   * and of the bot's, when it speaks with several voices (RTVI 2.5.0+). Each
+   * such message has the run's `speaker`, and every one but a turn's last is
    * final.
    *
    * It affects `messages` only: `onMessageCreated` and `onMessageUpdated`
-   * report the user's whole turn as one message, whose parts each carry their
+   * report each whole turn as one message, whose parts each carry their
    * `speaker`.
    * @default false
    */

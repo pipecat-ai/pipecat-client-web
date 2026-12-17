@@ -115,7 +115,23 @@ function renderConversation() {
   const userMessages = (probe: Probe) =>
     probe.messages.filter((m) => m.role === "user");
 
-  return { emit, userInput, probes, userMessages };
+  let segmentId = 0;
+  const botOutput = (text: string, speaker: TranscriptionSpeaker) => {
+    jest.advanceTimersByTime(10);
+    emit(RTVIEvent.BotOutput, {
+      text,
+      output_type: "sentence",
+      will_be_spoken: true,
+      spoken_status: "new",
+      segment_id: ++segmentId,
+      speaker,
+    });
+  };
+
+  const botMessages = (probe: Probe) =>
+    probe.messages.filter((m) => m.role === "assistant");
+
+  return { emit, userInput, botOutput, probes, userMessages, botMessages };
 }
 
 describe("diarized user turns", () => {
@@ -173,5 +189,44 @@ describe("diarized user turns", () => {
 
     const userCreated = c.probes.split.created.filter((m) => m.role === "user");
     expect(userCreated).toHaveLength(1);
+  });
+});
+
+describe("bot turns with several voices", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const startBotTurn = (c: ReturnType<typeof renderConversation>) => {
+    c.emit(RTVIEvent.BotReady, { version: "2.5.0" });
+    c.emit(RTVIEvent.BotStartedSpeaking);
+    c.botOutput("Welcome back to the show.", A);
+    c.botOutput("Today we talk about fruit.", A);
+    c.botOutput("I brought a banana.", B);
+  };
+
+  it("keeps one bot message for the turn, with each part's speaker", () => {
+    const c = renderConversation();
+    startBotTurn(c);
+
+    const messages = c.botMessages(c.probes.default);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).not.toHaveProperty("speaker");
+    expect(messages[0].parts.map((p) => p.speaker)).toEqual([A, A, B]);
+  });
+
+  it("splits the turn into a message per voice with splitBySpeaker", () => {
+    const c = renderConversation();
+    startBotTurn(c);
+
+    const split = c.botMessages(c.probes.split);
+    expect(split.map((m) => [m.speaker, m.final, m.parts.length])).toEqual([
+      [A, true, 2],
+      [B, false, 1],
+    ]);
   });
 });
