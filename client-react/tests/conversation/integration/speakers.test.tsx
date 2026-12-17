@@ -21,7 +21,11 @@ import { act, render } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 
 import { PipecatConversationProvider } from "@/conversation/PipecatConversationProvider";
-import type { ConversationMessage } from "@/conversation/types";
+import type {
+  BotOutputText,
+  ConversationMessage,
+  ConversationMessagePart,
+} from "@/conversation/types";
 import { RTVIEventContext } from "@/RTVIEventContext";
 import { usePipecatConversation } from "@/usePipecatConversation";
 
@@ -35,7 +39,8 @@ const B: TranscriptionSpeaker = { label: "B", number: 2 };
 
 /**
  * Renders the real event wiring against a fake RTVI event bus, with one
- * conversation hook as it is by default and one with `splitBySpeaker`.
+ * conversation hook as it is by default and one with `splitBySpeaker` and
+ * the bot's sounds.
  */
 function renderConversation() {
   const store = createStore();
@@ -55,6 +60,7 @@ function renderConversation() {
   }) => {
     const { messages } = usePipecatConversation({
       splitBySpeaker,
+      includeExpressionEvents: splitBySpeaker,
       onMessageCreated: (m) => probe.created.push(m),
     });
     probe.messages = messages;
@@ -128,10 +134,41 @@ function renderConversation() {
     });
   };
 
+  // The bot finishes speaking a segment, moving its speech past it.
+  const botSpoke = (text: string, id: number, speaker: TranscriptionSpeaker) => {
+    emit(RTVIEvent.BotOutput, {
+      text,
+      output_type: "sentence",
+      will_be_spoken: true,
+      spoken_status: "completed",
+      spoken_progress: { accumulated_text: text, remaining_text: "" },
+      segment_id: id,
+      speaker,
+    });
+  };
+
+  const botSound = (text: string, speaker: TranscriptionSpeaker) => {
+    emit(RTVIEvent.BotOutput, {
+      text,
+      output_type: "expression_sound",
+      will_be_spoken: true,
+      speaker,
+    });
+  };
+
   const botMessages = (probe: Probe) =>
     probe.messages.filter((m) => m.role === "assistant");
 
-  return { emit, userInput, botOutput, probes, userMessages, botMessages };
+  return {
+    emit,
+    userInput,
+    botOutput,
+    botSpoke,
+    botSound,
+    probes,
+    userMessages,
+    botMessages,
+  };
 }
 
 describe("diarized user turns", () => {
@@ -192,6 +229,12 @@ describe("diarized user turns", () => {
   });
 });
 
+const partText = (part: ConversationMessagePart): string => {
+  if (typeof part.text === "string") return part.text;
+  const text = part.text as BotOutputText;
+  return text.spoken + text.unspoken;
+};
+
 describe("bot turns with several voices", () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -224,9 +267,35 @@ describe("bot turns with several voices", () => {
     startBotTurn(c);
 
     const split = c.botMessages(c.probes.split);
-    expect(split.map((m) => [m.speaker, m.final, m.parts.length])).toEqual([
-      [A, true, 2],
-      [B, false, 1],
+    expect(split.map((m) => [m.speaker, m.parts.map(partText)])).toEqual([
+      [A, ["Welcome back to the show.", " Today we talk about fruit."]],
+      [B, ["I brought a banana."]],
+    ]);
+  });
+
+  it("keeps a voice's run open while the turn is, since its speech can lag its text", () => {
+    const c = renderConversation();
+    startBotTurn(c);
+
+    expect(c.botMessages(c.probes.split).map((m) => m.final)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("puts a sound performed at a voice change in the voice that made it", () => {
+    const c = renderConversation();
+    c.emit(RTVIEvent.BotReady, { version: "2.5.0" });
+    c.emit(RTVIEvent.BotStartedSpeaking);
+    c.botOutput("We missed the last ferry.", A);
+    c.botOutput("I read the timetable upside down.", B);
+    c.botSpoke("We missed the last ferry.", 1, A);
+    c.botSound("laughter", B);
+
+    const split = c.botMessages(c.probes.split);
+    expect(split.map((m) => [m.speaker, m.parts.map(partText)])).toEqual([
+      [A, ["We missed the last ferry."]],
+      [B, ["laughter", "I read the timetable upside down."]],
     ]);
   });
 });

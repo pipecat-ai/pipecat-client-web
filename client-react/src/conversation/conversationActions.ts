@@ -291,7 +291,8 @@ export function addExpressionEvent(
   set: Setter,
   text: string,
   outputType: string,
-  segmentId?: number
+  segmentId?: number,
+  speaker?: TranscriptionSpeaker
 ) {
   const messages = get(messagesAtom);
   const index = findLastIndex(messages, (msg) => msg.role === "assistant");
@@ -312,6 +313,7 @@ export function addExpressionEvent(
       createdAt: new Date().toISOString(),
       partIndex: cursor?.currentPartIndex ?? 0,
       charIndex: cursor?.currentCharIndex ?? 0,
+      ...(speaker && { speaker }),
     },
   ]);
   set(expressionEventsAtom, events);
@@ -838,7 +840,11 @@ export function updateAssistantBotOutput(
         segment_id,
         // Signal to the renderer that a separator space should precede this part.
         // The stored text is always the original segment text from the server.
-        needsSeparator: parts.length > 0,
+        // A part that changes voice starts a message of its own with
+        // `splitBySpeaker`, so it takes none.
+        needsSeparator:
+          parts.length > 0 &&
+          parts[parts.length - 1].speaker?.number === speaker?.number,
         ...(speaker && { speaker }),
       };
       parts.push(newPart);
