@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "RTVI",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "description": "RTVI (Real-Time Voice Interface) is the protocol a client app and a Pipecat bot use to talk to each other during a session. This document describes it from the server's point of view: receiveClientMessages lists the messages a client sends, and sendServerMessages the messages the server sends.\n\nEvery message is a JSON object with the label \"rtvi-ai\", a type, its data, and an id on every message a client sends and on the server's answers to them. The session's transport carries messages as data messages, next to the audio and video.\n\nA receiver ignores a field it doesn't know in a message's data, so a later protocol version can add fields without breaking an earlier client or server. A client also ignores a message of a type it doesn't know; the server answers one with an error-response.\n\nA message can also have x-rtvi-enabled-by, the server setting that turns it on (a field of Pipecat's RTVIObserverParams); x-rtvi-min-client-version, the lowest client protocol version the server sends it to; and x-rtvi-deprecated, what replaces a deprecated message. x-rtvi-behaviors lists the rules the server follows across messages.",
     "tags": [
       {
@@ -420,7 +420,7 @@
               "type": "client-ready",
               "id": "msg_1",
               "data": {
-                "version": "2.4.0",
+                "version": "2.5.0",
                 "about": {
                   "library": "@pipecat-ai/client-js",
                   "library_version": "1.16.0"
@@ -717,7 +717,8 @@
               }
             }
           }
-        ]
+        ],
+        "description": "The bot accepts it only for a call to a function it registered as a client function, while that call is running; it ignores any other result."
       },
       "raw_audio": {
         "name": "raw-audio",
@@ -1008,7 +1009,7 @@
               "type": "bot-ready",
               "id": "msg_1",
               "data": {
-                "version": "2.4.0",
+                "version": "2.5.0",
                 "about": {
                   "library": "pipecat-ai",
                   "library_version": "1.3.0"
@@ -1598,7 +1599,7 @@
       "user_audio_level": {
         "name": "user-audio-level",
         "title": "user-audio-level",
-        "summary": "How loud the user's audio is, from 0 (quiet) to 1 (loud), sent regularly while the user's audio comes in. Off by default; turned on by the server's `user_audio_level_enabled` setting.",
+        "summary": "How loud the user's audio is, from 0 (quiet) to 1 (loud), as the server's pipeline receives it, sent regularly while the user's audio comes in. Off by default; turned on by the server's `user_audio_level_enabled` setting.",
         "tags": [
           {
             "name": "Speaking and Transcription"
@@ -1634,13 +1635,13 @@
             }
           }
         ],
-        "description": "Sent every 0.15 seconds by default, the server's `audio_level_period_secs` setting.",
+        "description": "Sent every 0.15 seconds by default, the server's `audio_level_period_secs` setting. The server measures the level, so it isn't the level a client measures on the device, such as the one its transport reports for the microphone.",
         "x-rtvi-enabled-by": "user_audio_level_enabled"
       },
       "bot_audio_level": {
         "name": "bot-audio-level",
         "title": "bot-audio-level",
-        "summary": "How loud the bot's audio is, from 0 (quiet) to 1 (loud), sent regularly while the bot speaks. Off by default; turned on by the server's `bot_audio_level_enabled` setting.",
+        "summary": "How loud the bot's audio is, from 0 (quiet) to 1 (loud), as the server's pipeline produces it, sent regularly while the bot speaks. Off by default; turned on by the server's `bot_audio_level_enabled` setting.",
         "tags": [
           {
             "name": "Speaking and Transcription"
@@ -1676,7 +1677,7 @@
             }
           }
         ],
-        "description": "Sent every 0.15 seconds by default, the server's `audio_level_period_secs` setting.",
+        "description": "Sent every 0.15 seconds by default, the server's `audio_level_period_secs` setting. The server measures the level, so it isn't the level a client measures on the device, such as the one its transport reports for the audio it plays.",
         "x-rtvi-enabled-by": "bot_audio_level_enabled"
       },
       "user_input": {
@@ -2383,7 +2384,7 @@
             }
           }
         ],
-        "description": "How much it carries depends on the server's report level for the function: `none` sends only the call's id, `name` adds the function's name, `arguments` its arguments, and `full` its result. At `disabled`, the server sends no messages about the call. A client that runs the function itself answers with llm-function-call-result."
+        "description": "How much it carries depends on the server's report level for the function: `none` sends only the call's id, `name` adds the function's name, `arguments` its arguments, and `full` its result. At `disabled`, the server sends no messages about the call. A call to a function the client runs always carries its name and arguments, whatever those settings say, and the client answers it with llm-function-call-result."
       },
       "llm_function_call_stopped": {
         "name": "llm-function-call-stopped",
@@ -3059,6 +3060,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "speaker": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptionSpeaker"
+              }
+            ],
+            "description": "**(2.5.0+)** Who says the text, when the bot speaks with several voices, such as two podcast hosts: their name, and their place among the bot's voices, numbered from 1. Every message about one segment carries the same speaker."
           }
         },
         "required": [
@@ -4189,14 +4198,14 @@
         "type": "object"
       },
       "TranscriptionSpeaker": {
-        "description": "A speaker an STT service's diarization told apart in a transcription stream.",
+        "description": "A speaker: a user an STT service's diarization told apart, or a voice of the bot.",
         "properties": {
           "label": {
-            "description": "The provider's label for the speaker (e.g. `\"A\"`, `\"S1\"`, `\"2\"`).",
+            "description": "The provider's label for a transcribed speaker (e.g. `\"A\"`, `\"S1\"`, `\"2\"`), or the name of one of the bot's speakers.",
             "type": "string"
           },
           "number": {
-            "description": "The speaker's place in the order speakers first appeared, starting at `1`.",
+            "description": "The speaker's place, starting at `1`: in the order transcribed speakers first appeared, or among the bot's speakers.",
             "type": "integer"
           }
         },

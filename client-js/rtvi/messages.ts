@@ -43,7 +43,8 @@ import type { A11ySnapshot, UIJobGroupEnvelope } from "./ui";
 // Protocol 2.0.0 adds server-driven bot-output progress (spoken_progress, segment_id).
 // Protocol 2.3.0 adds expressive conversation's sounds, pauses and delivery to bot-output.
 // Protocol 2.4.0 adds flow-node-entered.
-export const RTVI_PROTOCOL_VERSION = "2.4.0";
+// Protocol 2.5.0 adds the speaker of bot-output, for a bot that speaks with several voices.
+export const RTVI_PROTOCOL_VERSION = "2.5.0";
 export const RTVI_MESSAGE_LABEL = "rtvi-ai";
 
 /**
@@ -221,8 +222,9 @@ export type PipecatMetricsData = {
 export type TranscriptData = ProtocolUserTranscriptionMessageData;
 
 /**
- * A speaker the bot's STT service told apart with diarization, in a
- * transcription.
+ * A speaker: a user the bot's STT service told apart with diarization, in a
+ * transcription, or one of the bot's voices, in the output of a bot that
+ * speaks with several (RTVI 2.5.0+).
  */
 export type TranscriptionSpeaker = ProtocolTranscriptionSpeaker;
 
@@ -262,7 +264,9 @@ export type UserInputData = ProtocolUserInputMessageData;
 export enum BotOutputType {
   /**
    * A short acknowledgment the bot says while the user talks, such as
-   * "Mm-hmm." (RTVI 2.2.0+).
+   * "Mm-hmm." (RTVI 2.2.0+). For a bot that speaks with several voices, it
+   * can also be one voice reacting while another speaks, with the reacting
+   * voice as its `speaker` (RTVI 2.5.0+).
    */
   BACKCHANNEL = "backchannel",
   /**
