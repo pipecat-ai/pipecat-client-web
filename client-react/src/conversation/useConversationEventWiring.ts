@@ -248,12 +248,14 @@ export function useConversationEventWiring() {
           const outputType =
             data.output_type ?? data.text_type ?? data.aggregated_by;
 
-          // The bot says a backchannel while the user talks, outside its own
-          // turns. Only its first event carries its text; the rest report how
-          // much of it has been spoken.
+          // The bot says a backchannel while someone else is talking, outside
+          // its own turns: while the user talks, or, for a bot that speaks
+          // with several voices, one voice reacting while another speaks.
+          // Only its first event carries its text; the rest report how much
+          // of it has been spoken.
           if (outputType === "backchannel") {
             if (!data.spoken_status || data.spoken_status === "new") {
-              addBackchannel(get, set, "assistant", data.text);
+              addBackchannel(get, set, "assistant", data.text, data.speaker);
             }
             return;
           }
@@ -309,7 +311,8 @@ export function useConversationEventWiring() {
               data.text,
               false,
               payload,
-              outputType
+              outputType,
+              data.speaker
             );
           } else {
             // Protocol 1.4.x (legacy): use spoken boolean with inter-chunk spacing.
@@ -488,7 +491,7 @@ export function useConversationEventWiring() {
               perception: data.perception,
             });
           } else if (data.input_type === "backchannel") {
-            addBackchannel(get, set, "user", data.text);
+            addBackchannel(get, set, "user", data.text, data.speaker);
           }
         },
         [addUserTranscription]

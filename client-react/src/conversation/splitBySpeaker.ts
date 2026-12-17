@@ -9,17 +9,19 @@ import type { ConversationMessage, ConversationMessagePart } from "./types";
 const splitCache = new WeakMap<ConversationMessage, ConversationMessage[]>();
 
 /**
- * Split a user message into one message per run of consecutive parts with the
- * same speaker, each with that `speaker`. Consecutive final parts without a
- * speaker form a run too, whose message has no `speaker`. An interim part
- * without a speaker stays in the run before it, since most STT services only
- * name the speaker in the final transcript. A message whose parts have no
- * speaker, or that isn't the user's, is returned unchanged.
+ * Split a user or bot message into one message per run of consecutive parts
+ * with the same speaker, each with that `speaker`. For the user, consecutive
+ * final parts without a speaker form a run too, whose message has no
+ * `speaker`, and an interim part without a speaker stays in the run before it,
+ * since most STT services only name the speaker in the final transcript. For
+ * the bot, a part without a speaker, such as a sound it performed, stays in
+ * the run before it. A message whose parts have no speaker, or that is
+ * neither the user's nor the bot's, is returned unchanged.
  *
  * The first message keeps the original's `createdAt`; each later one takes its
  * first part's, moved a millisecond past the message before it when it isn't
  * already later. Every message but the last is final, since only the last
- * part of a user message still changes.
+ * part of a message still changes.
  *
  * The split is kept for each message object, so an unchanged message gives
  * back the same messages.
@@ -27,7 +29,10 @@ const splitCache = new WeakMap<ConversationMessage, ConversationMessage[]>();
 export function splitMessageBySpeaker(
   message: ConversationMessage
 ): ConversationMessage[] {
-  if (message.role !== "user" || !message.parts.some((p) => p.speaker)) {
+  if (
+    (message.role !== "user" && message.role !== "assistant") ||
+    !message.parts.some((p) => p.speaker)
+  ) {
     return [message];
   }
   let split = splitCache.get(message);
@@ -42,11 +47,9 @@ function splitIntoRuns(message: ConversationMessage): ConversationMessage[] {
   const runs: ConversationMessagePart[][] = [];
   for (const part of message.parts) {
     const run = runs[runs.length - 1];
-    const unlabelledInterim = !part.speaker && !part.final;
-    if (
-      run &&
-      (unlabelledInterim || run[0].speaker?.number === part.speaker?.number)
-    ) {
+    const joinsRun =
+      !part.speaker && (message.role === "assistant" || !part.final);
+    if (run && (joinsRun || run[0].speaker?.number === part.speaker?.number)) {
       run.push(part);
     } else {
       runs.push([part]);

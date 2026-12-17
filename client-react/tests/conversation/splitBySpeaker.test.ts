@@ -140,7 +140,33 @@ describe("splitMessageBySpeaker", () => {
     expect(splitMessageBySpeaker(message)).toBe(splitMessageBySpeaker(message));
   });
 
-  it("leaves a user message without speakers, and other roles, unchanged", () => {
+  it("splits a bot message by voice, keeping a part without a speaker in the run before it", () => {
+    const at = "2026-12-17T00:00:00.000Z";
+    const part = (text: string, speaker?: TranscriptionSpeaker) => ({
+      text,
+      final: true,
+      createdAt: at,
+      ...(speaker && { speaker }),
+    });
+    const message: ConversationMessage = {
+      role: "assistant",
+      final: false,
+      createdAt: at,
+      parts: [
+        part("Welcome back.", A),
+        part("[laughter]"),
+        part("Today we talk about fruit.", A),
+        part("I brought a banana.", B),
+      ],
+    };
+
+    expect(summary(splitMessageBySpeaker(message))).toEqual([
+      ["A", ["Welcome back.", "[laughter]", "Today we talk about fruit."]],
+      ["B", ["I brought a banana."]],
+    ]);
+  });
+
+  it("leaves a message without speakers, and other roles, unchanged", () => {
     playScenario(
       harness,
       conversation().user("So I was thinking.").bot("Tell me more.").build()

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+import type { TranscriptionSpeaker } from "@pipecat-ai/client-js";
 import type { Getter, Setter } from "jotai";
 import type { ReactNode } from "react";
 
@@ -318,13 +319,14 @@ export function addExpressionEvent(
 
 /**
  * Records a backchannel: a short acknowledgment the user or the bot said while
- * the other one talked.
+ * someone else talked, with its speaker when the bot names one.
  */
 export function addBackchannel(
   get: Getter,
   set: Setter,
   role: "user" | "assistant",
-  text: string
+  text: string,
+  speaker?: TranscriptionSpeaker
 ) {
   if (text.trim().length === 0) return;
 
@@ -333,9 +335,12 @@ export function addBackchannel(
     role,
     final: true,
     backchannel: true,
-    parts: [{ text, final: true, createdAt: now }],
+    parts: [
+      { text, final: true, createdAt: now, ...(speaker && { speaker }) },
+    ],
     createdAt: now,
     updatedAt: now,
+    ...(speaker && { speaker }),
   };
 
   callCallbacks(get(messageCallbacksAtom), "onMessageCreated", message);
@@ -718,7 +723,8 @@ export function updateAssistantBotOutput(
   text: string,
   final: boolean,
   payload: BotOutputPayload,
-  outputType?: string
+  outputType?: string,
+  speaker?: TranscriptionSpeaker
 ) {
   // Strip turn-completion markers emitted by FilterIncompleteTurns before
   // the text enters conversation state.
@@ -833,6 +839,7 @@ export function updateAssistantBotOutput(
         // Signal to the renderer that a separator space should precede this part.
         // The stored text is always the original segment text from the server.
         needsSeparator: parts.length > 0,
+        ...(speaker && { speaker }),
       };
       parts.push(newPart);
       messageState.partFinalFlags.push(false);
