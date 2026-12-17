@@ -111,6 +111,24 @@ describe("connect promise lifecycle", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  test("a dropped transport rejects pending client requests and stops polling", async () => {
+    jest.mocked(transport.sendReadyMessage).mockRestore();
+    await client.connect();
+
+    const pending = client.sendClientRequest("ping", { id: 1 });
+    const rejected = expect(pending).rejects.toMatchObject({
+      type: RTVIMessageType.ERROR_RESPONSE,
+      data: {
+        error: "Disconnected before response was received",
+        msgType: "ping",
+        data: { id: 1 },
+      },
+    });
+    transport.simulateDisconnect();
+    expect(jest.getTimerCount()).toBe(0);
+    await rejected;
+  });
+
   test.each([
     ["error", { error: "bot crashed", fatal: true }],
     ["deprecated message", { message: "bot crashed", fatal: true }],
