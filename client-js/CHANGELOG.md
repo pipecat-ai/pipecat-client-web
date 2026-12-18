@@ -7,19 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.20.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.19.0...client-js-v1.20.0) (2026-12-18)
 
-
 ### Features
 
-* **client-js:** pass the about-client data to the transport on connect ([8909d3d](https://github.com/pipecat-ai/pipecat-client-web/commit/8909d3dec25eac4e1aa7c02ebbdf606ceb5d751b))
-* **client-js:** support RTVI 2.5.0, the speaker of bot-output ([dfaaafd](https://github.com/pipecat-ai/pipecat-client-web/commit/dfaaafdfd963db8fcecbb15fcd0a752e3beacad4))
-
+* Transports can now read information about the client library through the new `Transport.aboutClient` property. `PipecatClient` sets it to the same `AboutClientData` it sends in `client-ready` (library name and version, platform, platform details) just before calling the transport's `connect()`, so details that wrappers like `@pipecat-ai/client-react` add after the client is constructed are included. Transports can use it to report the client to their own service, for example in call logs. ([6562cbb](https://github.com/pipecat-ai/pipecat-client-web/commit/6562cbb285a5cc5d8fc19748bd43971f67afed27))
+* Added `getAboutClient()`, which returns the about-client data accumulated by `setAboutClient()`, or `undefined` if none has been set. ([6562cbb](https://github.com/pipecat-ai/pipecat-client-web/commit/6562cbb285a5cc5d8fc19748bd43971f67afed27))
+* Support RTVI protocol 2.5.0: `BotOutputData` has an optional `speaker`, naming which of the bot's voices says the text when the bot speaks with several. ([#315](https://github.com/pipecat-ai/pipecat-client-web/pull/315))
 
 ### Bug Fixes
 
-* **client-js:** drain reentrant requests after transport disconnect ([332c763](https://github.com/pipecat-ai/pipecat-client-web/commit/332c763ca211c84acfb607d918b8f9390d33c034))
-* **client-js:** emit audio level events for transports using client callbacks ([b33540f](https://github.com/pipecat-ai/pipecat-client-web/commit/b33540f2fdf92a4f0c360954fdac8e4863fac9bb))
-* **client-js:** reject pending requests when the transport drops ([f38ffc0](https://github.com/pipecat-ai/pipecat-client-web/commit/f38ffc0a1b1a3720bada264af7b7121540948a6a))
-* **client-js:** remove failed sends from the message queue ([8c0eb3c](https://github.com/pipecat-ai/pipecat-client-web/commit/8c0eb3c3020c383775d8a11e4933c99822b5e7c3))
+* Pending `sendClientRequest()` calls now reject when the transport drops instead of waiting for a timeout. ([d2f92cb](https://github.com/pipecat-ai/pipecat-client-web/commit/d2f92cb3be0f60761d3ef60929337d20a473f190))
+* `RTVIEvent.ClientUserAudioLevel` and `RTVIEvent.ClientBotAudioLevel` now fire when a transport reports levels through `onClientUserAudioLevel` and `onClientBotAudioLevel` directly. ([#311](https://github.com/pipecat-ai/pipecat-client-web/pull/311))
+* A failed message send no longer causes a second, unhandled rejection on timeout or disconnect. ([#313](https://github.com/pipecat-ai/pipecat-client-web/pull/313))
 
 ## [1.19.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.18.0...client-js-v1.19.0) (2026-12-08)
 
