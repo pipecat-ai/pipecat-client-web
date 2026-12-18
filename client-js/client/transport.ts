@@ -4,7 +4,13 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-import { MediaSupport, RTVIError, RTVIMessage, TransportState } from "../rtvi";
+import {
+  AboutClientData,
+  MediaSupport,
+  RTVIError,
+  RTVIMessage,
+  TransportState,
+} from "../rtvi";
 import { PipecatClientOptions, RTVIEventCallbacks } from "./client";
 import { APIRequest } from "./rest_helpers.ts";
 
@@ -33,6 +39,7 @@ export abstract class Transport {
   protected _state: TransportState = "disconnected";
   protected _startBotParams: APIRequest | undefined;
   protected _startBotResponse: unknown;
+  protected _aboutClient: AboutClientData | undefined;
   /**
    * Maximum allowed size in bytes for a single signaling/message payload.
    *
@@ -123,6 +130,19 @@ export abstract class Transport {
 
   set startBotResponse(response: unknown) {
     this._startBotResponse = response;
+  }
+
+  /**
+   * Information about the client library (the same data sent in
+   * `client-ready`), set by PipecatClient just before connect(). Transports
+   * may report parts of it to their own service, e.g. for call logs.
+   */
+  get aboutClient(): AboutClientData | undefined {
+    return this._aboutClient;
+  }
+
+  set aboutClient(about: AboutClientData | undefined) {
+    this._aboutClient = about;
   }
 
   abstract _validateConnectionParams(connectParams?: unknown): unknown;

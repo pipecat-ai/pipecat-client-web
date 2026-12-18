@@ -160,8 +160,7 @@ export type BotReadyData = {
 
 type PlatformDetailsValue = undefined | string | number | boolean;
 type NestedPlatformDetails =
-  | PlatformDetailsValue
-  | Record<string, PlatformDetailsValue>;
+  PlatformDetailsValue | Record<string, PlatformDetailsValue>;
 
 // This is an interface so that different client libraries can provide their own
 // implementation of the about data, e.g., with more platform-specific details.
@@ -464,13 +463,7 @@ type Serializable =
   | { [key: number | string]: Serializable };
 
 export type RTVIImageFormat =
-  | "png"
-  | "jpg"
-  | "jpeg"
-  | "webp"
-  | "gif"
-  | "heic"
-  | "heif";
+  "png" | "jpg" | "jpeg" | "webp" | "gif" | "heic" | "heif";
 export type RTVIDocFormat =
   | "pdf"
   | "csv"
@@ -485,13 +478,7 @@ export type RTVIDocFormat =
   | "css"
   | "javascript";
 export type RTVIMediaFormat =
-  | "mp3"
-  | "wav"
-  | "ogg"
-  | "aac"
-  | "mp4"
-  | "webm"
-  | "avi";
+  "mp3" | "wav" | "ogg" | "aac" | "mp4" | "webm" | "avi";
 export type RTVIFileFormat = RTVIImageFormat | RTVIDocFormat | RTVIMediaFormat;
 
 export const MimeTypeMapping: Record<RTVIFileFormat, string> = {
@@ -565,18 +552,7 @@ export type FileSupport = {
 
 /** Valid DTMF keypad keys. */
 export type DTMFButton =
-  | "0"
-  | "1"
-  | "2"
-  | "3"
-  | "4"
-  | "5"
-  | "6"
-  | "7"
-  | "8"
-  | "9"
-  | "*"
-  | "#";
+  "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "*" | "#";
 
 export type DTMFData = {
   /** One or more DTMF keys, in order. Requires a bot on RTVI protocol
@@ -610,6 +586,10 @@ export function setAboutClient(about: AboutClientData) {
     // if no about data is set, set it to the provided value
     _aboutClient = about;
   }
+}
+
+export function getAboutClient(): AboutClientData | undefined {
+  return _aboutClient;
 }
 
 export class RTVIMessage {
