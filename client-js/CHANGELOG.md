@@ -5,6 +5,22 @@ All notable changes to **Pipecat Client JS** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.19.0...client-js-v1.20.0) (2026-12-18)
+
+
+### Features
+
+* **client-js:** pass the about-client data to the transport on connect ([8909d3d](https://github.com/pipecat-ai/pipecat-client-web/commit/8909d3dec25eac4e1aa7c02ebbdf606ceb5d751b))
+* **client-js:** support RTVI 2.5.0, the speaker of bot-output ([dfaaafd](https://github.com/pipecat-ai/pipecat-client-web/commit/dfaaafdfd963db8fcecbb15fcd0a752e3beacad4))
+
+
+### Bug Fixes
+
+* **client-js:** drain reentrant requests after transport disconnect ([332c763](https://github.com/pipecat-ai/pipecat-client-web/commit/332c763ca211c84acfb607d918b8f9390d33c034))
+* **client-js:** emit audio level events for transports using client callbacks ([b33540f](https://github.com/pipecat-ai/pipecat-client-web/commit/b33540f2fdf92a4f0c360954fdac8e4863fac9bb))
+* **client-js:** reject pending requests when the transport drops ([f38ffc0](https://github.com/pipecat-ai/pipecat-client-web/commit/f38ffc0a1b1a3720bada264af7b7121540948a6a))
+* **client-js:** remove failed sends from the message queue ([8c0eb3c](https://github.com/pipecat-ai/pipecat-client-web/commit/8c0eb3c3020c383775d8a11e4933c99822b5e7c3))
+
 ## [1.19.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.18.0...client-js-v1.19.0) (2026-12-08)
 
 ### ⚠ BREAKING CHANGES
