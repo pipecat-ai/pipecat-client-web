@@ -19,6 +19,7 @@ import {
   ConnectionTimeoutError,
   RTVIEvent,
   RTVIMessageType,
+  setAboutClient,
   TransportStartError,
 } from "../rtvi";
 import { TransportStub } from "./stubs/transport";
@@ -59,6 +60,22 @@ describe("connect promise lifecycle", () => {
     });
     await expect(connection).resolves.toEqual(data);
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("gives the transport the about-client data at connect time", async () => {
+    // Set after construction, the way client-react does.
+    setAboutClient({ library: "test-lib", library_version: "9.9.9" });
+    let seen: unknown;
+    (transport._connect as jest.Mock).mockImplementation(async () => {
+      seen = transport.aboutClient;
+    });
+    void client.connect().catch(() => {});
+    await jest.advanceTimersByTimeAsync(0);
+    expect(seen).toMatchObject({
+      library: "test-lib",
+      library_version: "9.9.9",
+    });
+    await client.disconnect();
   });
 
   test("rejects if the bot-ready handshake never arrives", async () => {

@@ -29,6 +29,7 @@ import {
   DTMFData,
   ErrorData,
   FlowNodeEnteredData,
+  getAboutClient,
   LLMContextMessage,
   LLMFunctionCallData,
   LLMFunctionCallInProgressData,
@@ -1015,6 +1016,9 @@ export class PipecatClient extends RTVIEventEmitter {
           this._inSession = true;
           await this._applyDeviceFlags();
           if (this._pendingConnection !== pending) return;
+          // Read at connect time: wrappers like client-react update the
+          // about data after the client is constructed.
+          this._transport.aboutClient = getAboutClient();
           await this._transport.connect(
             connectParams as TransportConnectionParams
           );
