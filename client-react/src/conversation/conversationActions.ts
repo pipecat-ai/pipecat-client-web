@@ -840,11 +840,7 @@ export function updateAssistantBotOutput(
         segment_id,
         // Signal to the renderer that a separator space should precede this part.
         // The stored text is always the original segment text from the server.
-        // A part that changes voice starts a message of its own with
-        // `splitBySpeaker`, so it takes none.
-        needsSeparator:
-          parts.length > 0 &&
-          parts[parts.length - 1].speaker?.number === speaker?.number,
+        needsSeparator: parts.length > 0,
         ...(speaker && { speaker }),
       };
       parts.push(newPart);
