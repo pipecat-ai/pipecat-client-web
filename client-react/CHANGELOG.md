@@ -7,16 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.13.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-react-v1.12.1...client-react-v1.13.0) (2026-12-18)
 
-
 ### Features
 
-* **client-react:** show which of the bot's voices says each part and backchannel ([dd8398e](https://github.com/pipecat-ai/pipecat-client-web/commit/dd8398edfbdc4286b469d17ebf6bf8ea64900ce1))
-
-
-### Bug Fixes
-
-* **client-react:** keep bot voice runs open and sounds with their voice ([a5201d7](https://github.com/pipecat-ai/pipecat-client-web/commit/a5201d74e085dbc26749a9e52ba5c888b195284d))
-* **client-react:** keep the space between voices in an unsplit bot turn ([3cb8063](https://github.com/pipecat-ai/pipecat-client-web/commit/3cb80637763a681d0de055c26b6fd9baf0b61b97))
+* Each part of the bot's output carries its `speaker` when the bot speaks with several voices, and `usePipecatConversation`'s `splitBySpeaker` now gives each voice's run of a bot turn a message of its own. ([#315](https://github.com/pipecat-ai/pipecat-client-web/pull/315))
+* Backchannel messages carry their `speaker` when the bot names one, such as one of the bot's voices reacting while another speaks. ([#315](https://github.com/pipecat-ai/pipecat-client-web/pull/315))
 
 ## [1.12.1](https://github.com/pipecat-ai/pipecat-client-web/compare/client-react-v1.12.0...client-react-v1.12.1) (2026-12-09)
 
