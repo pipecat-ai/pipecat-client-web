@@ -135,7 +135,11 @@ function renderConversation() {
   };
 
   // The bot finishes speaking a segment, moving its speech past it.
-  const botSpoke = (text: string, id: number, speaker: TranscriptionSpeaker) => {
+  const botSpoke = (
+    text: string,
+    id: number,
+    speaker: TranscriptionSpeaker
+  ) => {
     emit(RTVIEvent.BotOutput, {
       text,
       output_type: "sentence",
@@ -260,6 +264,9 @@ describe("bot turns with several voices", () => {
     expect(messages).toHaveLength(1);
     expect(messages[0]).not.toHaveProperty("speaker");
     expect(messages[0].parts.map((p) => p.speaker)).toEqual([A, A, B]);
+    expect(messages[0].parts.map(partText).join("")).toBe(
+      "Welcome back to the show. Today we talk about fruit. I brought a banana."
+    );
   });
 
   it("splits the turn into a message per voice with splitBySpeaker", () => {
@@ -295,7 +302,8 @@ describe("bot turns with several voices", () => {
     const split = c.botMessages(c.probes.split);
     expect(split.map((m) => [m.speaker, m.parts.map(partText)])).toEqual([
       [A, ["We missed the last ferry."]],
-      [B, ["laughter", "I read the timetable upside down."]],
+      // The text keeps its separator after the sound, as anywhere in a turn.
+      [B, ["laughter", " I read the timetable upside down."]],
     ]);
   });
 });

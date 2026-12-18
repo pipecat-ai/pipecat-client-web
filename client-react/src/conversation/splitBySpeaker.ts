@@ -18,6 +18,9 @@ const splitCache = new WeakMap<ConversationMessage, ConversationMessage[]>();
  * the run before it. A message whose parts have no speaker, or that is
  * neither the user's nor the bot's, is returned unchanged.
  *
+ * A later message's first part drops the separator space that joined it to
+ * the part before it.
+ *
  * The first message keeps the original's `createdAt`; each later one takes its
  * first part's, moved a millisecond past the message before it when it isn't
  * already later. For the user, every message but the last is final, since
@@ -72,7 +75,8 @@ function splitIntoRuns(message: ConversationMessage): ConversationMessage[] {
     previousTime = Math.max(time, previousTime + 1);
     return {
       ...message,
-      parts,
+      parts:
+        index === 0 ? parts : [withoutSeparator(parts[0]), ...parts.slice(1)],
       createdAt,
       final:
         index === runs.length - 1 || message.role === "assistant"
@@ -81,4 +85,25 @@ function splitIntoRuns(message: ConversationMessage): ConversationMessage[] {
       ...(speaker && { speaker }),
     };
   });
+}
+
+/**
+ * The part without its separator: the flag, and the space the conversation
+ * hook put at the front of its spoken text.
+ */
+function withoutSeparator(
+  part: ConversationMessagePart
+): ConversationMessagePart {
+  if (!part.needsSeparator) return part;
+  const { text } = part;
+  const isBotOutputText =
+    typeof text === "object" && text !== null && "spoken" in text;
+  return {
+    ...part,
+    needsSeparator: false,
+    ...(isBotOutputText &&
+      text.spoken.startsWith(" ") && {
+        text: { ...text, spoken: text.spoken.slice(1) },
+      }),
+  };
 }
