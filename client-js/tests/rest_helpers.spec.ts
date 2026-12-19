@@ -190,6 +190,21 @@ describe("Request object handling in makeRequest", () => {
 
     jest.useRealTimers();
   });
+
+  test("should reject when requestData cannot be serialized", async () => {
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+
+    await expect(
+      makeRequest({
+        endpoint: "https://example.com/api",
+        requestData: circular as never,
+        timeout: 1000,
+      })
+    ).rejects.toThrow(TypeError);
+
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
 });
 
 describe("Request object cloning in startBotParams setter", () => {
