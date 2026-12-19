@@ -109,6 +109,12 @@ export async function makeRequest(
             clearTimeout(handshakeTimeout);
           }
         });
-    })();
+    })().catch((err) => {
+      // Building the Request threw (an invalid URL, or requestData that
+      // JSON.stringify rejects), so nothing was fetched. Reject instead of
+      // leaving the caller waiting.
+      clearTimeout(handshakeTimeout);
+      reject(err);
+    });
   });
 }
