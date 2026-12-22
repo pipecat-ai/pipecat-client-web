@@ -1863,7 +1863,7 @@ export class PipecatClient extends RTVIEventEmitter {
         headers = new Headers(startBotParams.endpoint.headers);
         base = startBotParams.endpoint.url;
       } else {
-        headers = startBotParams.headers;
+        headers = new Headers(startBotParams.headers);
         base = startBotParams.endpoint?.toString();
       }
     }
@@ -1881,12 +1881,13 @@ export class PipecatClient extends RTVIEventEmitter {
     const formData = new FormData();
     formData.append("file", file);
     // Note: Don't set Content-Type header - browser sets it automatically
-    // with the multipart boundary
+    // with the multipart boundary. The borrowed one is for the start request.
+    headers?.delete("Content-Type");
     const request = new Request(uploadUrl, {
       method: "POST",
       mode: "cors",
       body: formData,
-      headers: headers ? Object.fromEntries(headers.entries()) : undefined,
+      headers,
     });
 
     const response = await makeRequest(
