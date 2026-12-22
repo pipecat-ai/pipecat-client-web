@@ -149,6 +149,28 @@ describe("Request object handling in makeRequest", () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  test("should send a caller's Content-Type once, with their other headers", async () => {
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      Authorization: "Bearer token",
+    });
+
+    await makeRequest({ endpoint: "https://example.com/api", headers });
+
+    const { headers: sent } = (global.fetch as jest.Mock).mock
+      .calls[0][0] as Request;
+    expect(sent.get("Content-Type")).toBe("application/json");
+    expect(sent.get("Authorization")).toBe("Bearer token");
+  });
+
+  test("should default Content-Type to application/json", async () => {
+    await makeRequest({ endpoint: "https://example.com/api" });
+
+    const { headers: sent } = (global.fetch as jest.Mock).mock
+      .calls[0][0] as Request;
+    expect(sent.get("Content-Type")).toBe("application/json");
+  });
+
   test("should reject when fetch fails with Request object", async () => {
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: false,

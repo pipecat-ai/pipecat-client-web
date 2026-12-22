@@ -73,13 +73,14 @@ export async function makeRequest(
           );
         }
       } else {
+        const headers = new Headers(cxnOpts.headers);
+        if (!headers.has("Content-Type")) {
+          headers.set("Content-Type", "application/json");
+        }
         request = new Request(cxnOpts.endpoint, {
           method: "POST",
           mode: "cors",
-          headers: new Headers({
-            "Content-Type": "application/json",
-            ...Object.fromEntries((cxnOpts.headers ?? new Headers()).entries()),
-          }),
+          headers,
           body: JSON.stringify(cxnOpts.requestData),
           signal: abortController.signal,
         });

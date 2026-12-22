@@ -2155,4 +2155,47 @@ describe("uploadFile endpoint selection", () => {
 
     expect(fetchedUrls()[1]).toBe("https://example.invalid/files");
   });
+
+  test.each([
+    [
+      "headers",
+      () => ({
+        endpoint: "https://example.invalid/start",
+        headers: new Headers({
+          "Content-Type": "application/json",
+          Authorization: "Bearer token",
+        }),
+      }),
+    ],
+    [
+      "a Request endpoint",
+      () => ({
+        endpoint: new Request("https://example.invalid/start", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer token",
+          },
+        }),
+      }),
+    ],
+  ])(
+    "doesn't borrow the Content-Type when startBot was given %s",
+    async (_name, startBotParams) => {
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ fileUploadUrl: "/files" }))
+      );
+      await client.startBot(startBotParams());
+      fetchMock.mockResolvedValueOnce(new Response(uploadResponse));
+
+      await client["_uploadFile"](
+        new File(["data"], "photo.jpg", { type: "image/jpeg" })
+      );
+
+      const { headers } = fetchMock.mock.calls[1][0] as Request;
+      // Left unset, so the browser adds the multipart one
+      expect(headers.get("Content-Type")).toBeNull();
+      expect(headers.get("Authorization")).toBe("Bearer token");
+    }
+  );
 });
