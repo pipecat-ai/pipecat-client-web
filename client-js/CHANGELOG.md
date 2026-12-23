@@ -5,6 +5,14 @@ All notable changes to **Pipecat Client JS** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.1](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.20.0...client-js-v1.20.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **client-js:** don't duplicate or reuse the start request's Content-Type ([f6a6849](https://github.com/pipecat-ai/pipecat-client-web/commit/f6a684953a9ffd38eb4c1f61dc1f960f388b36e9))
+* **client-js:** reject makeRequest when the request can't be built ([5f7e0c5](https://github.com/pipecat-ai/pipecat-client-web/commit/5f7e0c504d7e6a5b8317696f3182e6f81c828d14))
+
 ## [1.20.0](https://github.com/pipecat-ai/pipecat-client-web/compare/client-js-v1.19.0...client-js-v1.20.0) (2026-12-18)
 
 ### Features
