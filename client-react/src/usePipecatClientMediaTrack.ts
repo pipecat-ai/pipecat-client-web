@@ -77,6 +77,23 @@ export const usePipecatClientMediaTrack = (
     )
   );
 
+  const removeTrack = useAtomCallback(
+    useCallback(
+      (
+        get,
+        set,
+        track: MediaStreamTrack,
+        trackType: TrackType,
+        local: boolean
+      ) => {
+        const atom = getTrackAtom({ local, trackType });
+        // A stop for an old track can arrive after its replacement starts.
+        if (get(atom)?.id === track.id) set(atom, null);
+      },
+      []
+    )
+  );
+
   useRTVIClientEvent(
     RTVIEvent.TrackStarted,
     useCallback(
@@ -100,6 +117,33 @@ export const usePipecatClientMediaTrack = (
         updateTrack(track, trackType, Boolean(participant?.local));
       },
       [updateTrack]
+    )
+  );
+
+  useRTVIClientEvent(
+    RTVIEvent.TrackStopped,
+    useCallback(
+      (track: MediaStreamTrack, participant?: Participant) => {
+        removeTrack(
+          track,
+          track.kind as TrackType,
+          Boolean(participant?.local)
+        );
+      },
+      [removeTrack]
+    )
+  );
+
+  useRTVIClientEvent(
+    RTVIEvent.ScreenTrackStopped,
+    useCallback(
+      (track: MediaStreamTrack, participant?: Participant) => {
+        if (!participant?.local) return;
+        const trackType =
+          track.kind === "audio" ? "screenAudio" : "screenVideo";
+        removeTrack(track, trackType, true);
+      },
+      [removeTrack]
     )
   );
 
