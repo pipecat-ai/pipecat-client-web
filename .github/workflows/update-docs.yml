@@ -89,6 +89,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: pipecat-ai/docs
+          # Docs for unreleased changes wait here until this repo releases.
+          ref: next/client-web
           token: ${{ steps.app-token.outputs.token }}
           path: _docs
 
@@ -184,7 +186,7 @@ jobs:
               cd _docs && git fetch origin docs/client-web-pr-${{ steps.pr.outputs.number }} 2>/dev/null
               ```
               - If it exists: check it out (supports workflow re-runs)
-              - If not: create it from main
+              - If not: create it from the checked-out `next/client-web` branch
 
             ### Git config
             Before committing in `_docs`, set:
@@ -204,6 +206,7 @@ jobs:
             git push -u origin docs/client-web-pr-${{ steps.pr.outputs.number }}
             GH_TOKEN=$DOCS_TOKEN gh pr create \
               --repo pipecat-ai/docs \
+              --base next/client-web \
               --label auto-docs \
               --label pipecat-client-web \
               --title "docs: update for pipecat PR #${{ steps.pr.outputs.number }}" \
