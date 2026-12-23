@@ -94,6 +94,15 @@ export class MessageDispatcher {
     );
 
     if (queuedMessage) {
+      // A response can arrive after the deadline but before the next GC tick.
+      if (
+        queuedMessage.message.type === RTVIMessageType.CLIENT_MESSAGE &&
+        Date.now() - queuedMessage.timestamp >= queuedMessage.timeout
+      ) {
+        this._gc();
+        return message;
+      }
+
       if (resolve) {
         logger.debug("[MessageDispatcher] Resolve", message);
         queuedMessage.resolve(message as RTVIMessage);
