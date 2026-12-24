@@ -40,6 +40,7 @@ import {
 } from "./../rtvi";
 import {
   MessageTooLargeError,
+  StartBotError,
   UnsupportedFeatureError,
 } from "./../rtvi/errors";
 import { TransportStub } from "./stubs/transport";
@@ -2196,6 +2197,61 @@ describe("uploadFile endpoint selection", () => {
       // Left unset, so the browser adds the multipart one
       expect(headers.get("Content-Type")).toBeNull();
       expect(headers.get("Authorization")).toBe("Bearer token");
+    }
+  );
+});
+
+describe("startBot errors", () => {
+  let fetchMock: jest.SpiedFunction<typeof fetch>;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(globalThis, "fetch");
+  });
+
+  afterEach(() => {
+    fetchMock.mockRestore();
+  });
+
+  test.each([
+    ["JSON", JSON.stringify({ detail: "no capacity" }), 503, "", "no capacity"],
+    [
+      "plain text",
+      "Internal Server Error",
+      500,
+      "Internal Server Error",
+      "Internal Server Error",
+    ],
+    ["HTML", "<html>Bad Gateway</html>", 502, "Bad Gateway", "Bad Gateway"],
+    [
+      "empty, with no statusText",
+      "",
+      401,
+      "",
+      "An unknown error occurred while starting the bot.",
+    ],
+  ])(
+    "rejects with StartBotError when the error body is %s",
+    async (_name, body, status, statusText, message) => {
+      const onError = jest.fn();
+      const client = new PipecatClient({
+        transport: new TransportStub(),
+        callbacks: { onError },
+      });
+      fetchMock.mockResolvedValueOnce(
+        new Response(body, { status, statusText })
+      );
+
+      const error = await client
+        .startBot({ endpoint: "https://example.invalid/start" })
+        .catch((e) => e);
+
+      expect(error).toBeInstanceOf(StartBotError);
+      expect(error).toMatchObject({ message, status });
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { message, fatal: true } })
+      );
+      // The fatal error disconnects, so startBot() can be called again
+      expect(client.state).not.toBe("authenticating");
     }
   );
 });
