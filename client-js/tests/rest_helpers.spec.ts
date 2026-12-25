@@ -57,8 +57,8 @@ describe("Request object handling in makeRequest", () => {
     // Verify the URL matches
     expect(fetchedRequest.url).toBe("https://example.com/api");
 
-    // Verify the abort signal was attached
-    expect(fetchedRequest.signal).toBe(abortController.signal);
+    // The request has not been cancelled.
+    expect(fetchedRequest.signal.aborted).toBe(false);
 
     // Verify the original request is not the same object (it was cloned)
     expect(fetchedRequest).not.toBe(originalRequest);
@@ -113,21 +113,57 @@ describe("Request object handling in makeRequest", () => {
     );
   });
 
-  test("should attach abort signal to Request object", async () => {
-    const request = new Request("https://example.com/api");
-    const abortController = new AbortController();
+  test("rejects an already cancelled caller Request", async () => {
+    const caller = new AbortController();
+    const error = new Error("Cancelled by caller");
+    caller.abort(error);
+    const endpoint = new Request("https://example.com/api", {
+      signal: caller.signal,
+    });
 
-    await makeRequest(
-      {
-        endpoint: request,
-      },
-      abortController
-    );
+    (global.fetch as jest.Mock).mockImplementation((request: unknown) => {
+      const { signal } = request as Request;
+      return signal.aborted
+        ? Promise.reject(signal.reason)
+        : Promise.resolve({ ok: true, json: async () => ({ success: true }) });
+    });
 
-    const fetchedRequest = (global.fetch as jest.Mock).mock
-      .calls[0][0] as Request;
-    expect(fetchedRequest.signal).toBe(abortController.signal);
+    await expect(makeRequest({ endpoint })).rejects.toBe(error);
   });
+
+  test.each(["caller", "SDK"])(
+    "cancels an in-flight Request when the %s controller aborts",
+    async (source) => {
+      const caller = new AbortController();
+      const sdk = new AbortController();
+      const endpoint = new Request("https://example.com/api", {
+        signal: caller.signal,
+      });
+      const error = new Error("Cancelled");
+
+      let finishFetch: (() => void) | undefined;
+      (global.fetch as jest.Mock).mockImplementation((request: unknown) => {
+        const { signal } = request as Request;
+        return new Promise((resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+          finishFetch = () => resolve({ ok: true, json: async () => ({}) });
+        });
+      });
+
+      const response = makeRequest({ endpoint }, sdk);
+      const controller = source === "caller" ? caller : sdk;
+      const other = source === "caller" ? sdk : caller;
+      controller.abort(error);
+      // If cancellation did not reach fetch, let it complete successfully so
+      // that the assertion fails immediately instead of hanging.
+      finishFetch?.();
+
+      await expect(response).rejects.toBe(error);
+      expect(other.signal.aborted).toBe(false);
+    }
+  );
 
   test("should handle string endpoint without warnings", async () => {
     await makeRequest({
