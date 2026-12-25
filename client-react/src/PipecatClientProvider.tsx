@@ -10,7 +10,6 @@ import {
   RTVIEventHandler,
   setAboutClient,
 } from "@pipecat-ai/client-js";
-import { createStore } from "jotai";
 import { Provider as JotaiProvider } from "jotai/react";
 import React, { createContext, useCallback, useEffect, useRef } from "react";
 
@@ -28,6 +27,7 @@ import { RTVIEventContext } from "./RTVIEventContext";
 
 export interface Props {
   client: PipecatClient;
+  /** A custom store. Defaults to a separate store for each provider. */
   jotaiStore?: React.ComponentProps<typeof JotaiProvider>["store"];
   /**
    * Call `client.initDevices()` automatically when the provider mounts, if
@@ -41,8 +41,6 @@ export interface Props {
   autoInitDevices?: boolean;
 }
 
-const defaultStore = createStore();
-
 export const PipecatClientContext = createContext<{ client?: PipecatClient }>(
   {}
 );
@@ -53,7 +51,7 @@ type EventHandlersMap = {
 
 export const PipecatClientProvider: React.FC<
   React.PropsWithChildren<Props>
-> = ({ children, client, jotaiStore = defaultStore, autoInitDevices = false }) => {
+> = ({ children, client, jotaiStore, autoInitDevices = false }) => {
   useEffect(() => {
     setAboutClient({
       library: packageName,
