@@ -928,8 +928,14 @@ export class PipecatClient extends RTVIEventEmitter {
       let errMsg = "An unknown error occurred while starting the bot.";
       let status;
       if (e instanceof Response) {
-        const errResp = await e.json();
-        errMsg = errResp.info ?? errResp.detail ?? e.statusText;
+        try {
+          const errResp = await e.json();
+          errMsg = errResp.info ?? errResp.detail ?? e.statusText;
+        } catch {
+          // Not JSON, such as a proxy's HTML page. statusText is empty over
+          // HTTP/2, so the default message is kept then.
+          errMsg = e.statusText || errMsg;
+        }
         status = e.status;
       } else if (e instanceof Error) {
         errMsg = e.message;
