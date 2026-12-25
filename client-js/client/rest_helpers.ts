@@ -44,6 +44,7 @@ export async function makeRequest(
     abortController = new AbortController();
   }
   let handshakeTimeout: ReturnType<typeof setTimeout> | undefined;
+  let unlinkAbortSignals: (() => void) | undefined;
 
   return new Promise((resolve, reject) => {
     (async () => {
@@ -59,9 +60,26 @@ export async function makeRequest(
         typeof Request !== "undefined" &&
         cxnOpts.endpoint instanceof Request
       ) {
-        request = new Request(cxnOpts.endpoint, {
-          signal: abortController.signal,
-        });
+        const callerSignal = cxnOpts.endpoint.signal;
+        const sdkSignal = abortController.signal;
+        const combined = new AbortController();
+        const abortFromCaller = () => combined.abort(callerSignal.reason);
+        const abortFromSdk = () => combined.abort(sdkSignal.reason);
+        if (callerSignal.aborted) {
+          abortFromCaller();
+        } else if (sdkSignal.aborted) {
+          abortFromSdk();
+        } else {
+          callerSignal.addEventListener("abort", abortFromCaller, {
+            once: true,
+          });
+          sdkSignal.addEventListener("abort", abortFromSdk, { once: true });
+          unlinkAbortSignals = () => {
+            callerSignal.removeEventListener("abort", abortFromCaller);
+            sdkSignal.removeEventListener("abort", abortFromSdk);
+          };
+        }
+        request = new Request(cxnOpts.endpoint, { signal: combined.signal });
         if (cxnOpts.requestData) {
           logger.warn(
             "[Pipecat Client] requestData in APIRequest is ignored when endpoint is a Request object"
@@ -117,5 +135,5 @@ export async function makeRequest(
       clearTimeout(handshakeTimeout);
       reject(err);
     });
-  });
+  }).finally(() => unlinkAbortSignals?.());
 }
