@@ -20,6 +20,7 @@ import {
   RTVIEvent,
   RTVIMessageType,
   setAboutClient,
+  StartBotError,
   TransportStartError,
 } from "../rtvi";
 import { TransportStub } from "./stubs/transport";
@@ -41,6 +42,138 @@ describe("connect promise lifecycle", () => {
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  describe("startBot cancellation", () => {
+    const params = { endpoint: "https://example.invalid/start" };
+
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      const promise = new Promise<T>((done) => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    }
+
+    beforeEach(() => {
+      jest.mocked(transport._disconnect).mockImplementation(async () => {
+        transport.simulateDisconnect();
+      });
+      jest.mocked(transport.sendReadyMessage).mockRestore();
+    });
+
+    test("disconnect during device setup prevents the start request", async () => {
+      const devices = deferred<void>();
+      jest.mocked(transport.initDevices).mockReturnValueOnce(devices.promise);
+      const fetch = jest
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response("{}"));
+      const rejected = expect(client.startBot(params)).rejects.toBeInstanceOf(
+        ConnectionCancelledError
+      );
+      await client.disconnect();
+      await rejected;
+      devices.resolve();
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(fetch).not.toHaveBeenCalled();
+      expect(client.state).toBe("disconnected");
+    });
+
+    test("a late start response cannot overwrite or reconnect a new session", async () => {
+      const old = deferred<Response>();
+      const fetch = jest
+        .spyOn(globalThis, "fetch")
+        .mockReturnValueOnce(old.promise)
+        .mockResolvedValueOnce(new Response('{"id":"new"}'));
+      const started = jest.fn();
+      client.on(RTVIEvent.BotStarted, started);
+      const cancelled = jest.fn();
+      void client.startBotAndConnect(params).catch(cancelled);
+      await jest.advanceTimersByTimeAsync(0);
+      const request = fetch.mock.calls[0][0] as Request;
+      await client.disconnect();
+      await client.startBotAndConnect(params);
+      old.resolve(new Response('{"id":"old"}'));
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(transport.startBotResponse).toEqual({ id: "new" });
+      expect(started).toHaveBeenCalledTimes(1);
+      expect(transport._connect).toHaveBeenCalledTimes(1);
+      expect(client.state).toBe("ready");
+      expect(request.signal.aborted).toBe(true);
+      expect(cancelled).toHaveBeenCalledWith(
+        expect.any(ConnectionCancelledError)
+      );
+    });
+
+    test("a late error body cannot disconnect a new session", async () => {
+      const body = deferred<unknown>();
+      const response = new Response(null, { status: 500 });
+      jest.spyOn(response, "json").mockReturnValue(body.promise);
+      jest.spyOn(globalThis, "fetch").mockResolvedValue(response);
+      const onError = jest.fn();
+      client.on(RTVIEvent.Error, onError);
+      const cancelled = jest.fn();
+      void client.startBot(params).catch(cancelled);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(response.json).toHaveBeenCalled();
+      await client.disconnect();
+      await client.connect();
+      body.resolve({ detail: "old error" });
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(client.state).toBe("ready");
+      expect(transport._disconnect).toHaveBeenCalledTimes(1);
+      expect(cancelled).toHaveBeenCalledWith(
+        expect.any(ConnectionCancelledError)
+      );
+    });
+
+    test.each(["authenticating", "authenticated"])(
+      "disconnect in the %s callback stops the start",
+      async (state) => {
+        const fetch = jest
+          .spyOn(globalThis, "fetch")
+          .mockResolvedValue(new Response("{}"));
+        const started = jest.fn();
+        client.on(RTVIEvent.BotStarted, started);
+        client.on(RTVIEvent.TransportStateChanged, (next) => {
+          if (next === state) void client.disconnect();
+        });
+        await expect(client.startBotAndConnect(params)).rejects.toBeInstanceOf(
+          ConnectionCancelledError
+        );
+        expect(fetch).toHaveBeenCalledTimes(state === "authenticating" ? 0 : 1);
+        expect(started).not.toHaveBeenCalled();
+        expect(transport.startBotResponse).toBeUndefined();
+        expect(transport._connect).not.toHaveBeenCalled();
+      }
+    );
+
+    test("a transport drop rejects a pending start", async () => {
+      jest
+        .spyOn(globalThis, "fetch")
+        .mockReturnValue(deferred<Response>().promise);
+      const rejected = expect(client.startBot(params)).rejects.toBeInstanceOf(
+        TransportStartError
+      );
+      await jest.advanceTimersByTimeAsync(0);
+      transport.simulateDisconnect();
+      await rejected;
+    });
+
+    test("the request's own timeout is still a start failure", async () => {
+      jest
+        .spyOn(globalThis, "fetch")
+        .mockReturnValue(deferred<Response>().promise);
+      const start = client.startBot({ ...params, timeout: 100 });
+      const rejected = expect(start).rejects.toBeInstanceOf(StartBotError);
+      await jest.advanceTimersByTimeAsync(100);
+      await rejected;
+      expect(transport._disconnect).toHaveBeenCalledTimes(1);
+    });
   });
 
   test("waits for bot-ready rather than transport readiness", async () => {

@@ -357,6 +357,7 @@ abstract class RTVIEventEmitter extends (EventEmitter as unknown as new () => Ty
 
 export class PipecatClient extends RTVIEventEmitter {
   protected _options: PipecatClientOptions;
+  private _cancelBotStart?: (error: Error) => void;
   private _pendingConnection:
     | {
         resolve: (value: BotReadyData) => void;
@@ -470,12 +471,11 @@ export class PipecatClient extends RTVIEventEmitter {
       onDisconnected: () => {
         // The transport can disconnect without disconnect() being called, such
         // as when the connection drops. Either way the session is over.
-        this._pendingConnection?.reject(
+        this._endSession(
           new RTVIErrors.TransportStartError(
             "Transport disconnected before the bot was ready."
           )
         );
-        this._endSession();
         this._messageDispatcher?.disconnect();
         this._clearBotState();
         options?.callbacks?.onDisconnected?.();
@@ -909,22 +909,57 @@ export class PipecatClient extends RTVIEventEmitter {
    * that optionally returns connection parameters for establishing a transport session.
    * @param startBotParams
    * @returns Promise that resolves to TransportConnectionParams or unknown
+   * Rejects with ConnectionCancelledError if disconnect() is called first.
    */
   @transportAlreadyStarted
   public async startBot(startBotParams: APIRequest): Promise<unknown> {
+    if (this._cancelBotStart) {
+      throw new RTVIErrors.BotAlreadyStartedError();
+    }
+
+    // A device permission prompt can outlive the session. Reject immediately
+    // on disconnect and use the controller to identify late continuations.
+    const controller = new AbortController();
+    this._abortController = controller;
+    const cancelled = new Promise<never>((_, reject) => {
+      this._cancelBotStart = reject;
+    });
+    try {
+      return await Promise.race([
+        this._startBot(startBotParams, controller),
+        cancelled,
+      ]);
+    } finally {
+      if (this._abortController === controller) {
+        this._cancelBotStart = undefined;
+      }
+    }
+  }
+
+  private async _startBot(
+    startBotParams: APIRequest,
+    controller: AbortController
+  ) {
+    // State changes can themselves call disconnect() via an app callback.
+    const setState = (state: TransportState) => {
+      if (this._abortController !== controller) return false;
+      this._transport.state = state;
+      return this._abortController === controller;
+    };
+
     // The session starts here, so device calls while waiting on the bot
     // don't switch connect() to as-is.
     this._inSession = true;
     // Turn the devices on by the flags now, as connect() would, so any
     // permission prompt comes up before the wait for the bot.
     await this._applyDeviceFlags();
-    this._transport.state = "authenticating";
+    if (!setState("authenticating")) return;
     this._transport.startBotParams = startBotParams;
-    this._abortController = new AbortController();
     let response: unknown;
     try {
-      response = await makeRequest(startBotParams, this._abortController);
+      response = await makeRequest(startBotParams, controller);
     } catch (e) {
+      if (this._abortController !== controller) return;
       let errMsg = "An unknown error occurred while starting the bot.";
       let status;
       if (e instanceof Response) {
@@ -934,6 +969,9 @@ export class PipecatClient extends RTVIEventEmitter {
       } else if (e instanceof Error) {
         errMsg = e.message;
       }
+      if (this._abortController !== controller) return;
+      // The fatal error disconnects the client. Preserve the start failure.
+      this._cancelBotStart = undefined;
       this._options.callbacks?.onError?.(
         new RTVIMessage(RTVIMessageType.ERROR_RESPONSE, {
           message: errMsg,
@@ -942,7 +980,7 @@ export class PipecatClient extends RTVIEventEmitter {
       );
       throw new RTVIErrors.StartBotError(errMsg, status);
     }
-    this._transport.state = "authenticated";
+    if (!setState("authenticated")) return;
     this._transport.startBotResponse = response;
     this._options.callbacks?.onBotStarted?.(response);
     return response;
@@ -1134,8 +1172,7 @@ export class PipecatClient extends RTVIEventEmitter {
    * Reset / reinitialize transport and abort any pending requests
    */
   public async disconnect(): Promise<void> {
-    this._pendingConnection?.reject(new RTVIErrors.ConnectionCancelledError());
-    this._endSession();
+    this._endSession(new RTVIErrors.ConnectionCancelledError());
     this.stopUISnapshotStream();
     this._transport.startBotResponse = undefined;
     this._clearBotState();
@@ -1147,9 +1184,17 @@ export class PipecatClient extends RTVIEventEmitter {
    * The next stretch before connect() starts fresh: initDevices() works
    * again, and connect() applies the flags unless the client is as-is.
    */
-  private _endSession(): void {
+  private _endSession(error: Error): void {
     this._inSession = false;
     this._devicesTouched = false;
+    this._pendingConnection?.reject(error);
+    if (this._cancelBotStart) {
+      this._cancelBotStart(error);
+      this._cancelBotStart = undefined;
+      const controller = this._abortController;
+      this._abortController = undefined;
+      controller?.abort();
+    }
   }
 
   /**
