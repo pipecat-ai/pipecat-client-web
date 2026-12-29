@@ -90,6 +90,8 @@ import {
 import { learnAboutClient, messageSizeWithinLimit } from "./utils";
 
 export type FunctionCallParams = {
+  /** Aborted when the server cancels this call or the bot disconnects. */
+  signal?: AbortSignal;
   functionName: string;
   arguments: Record<string, unknown>;
 };
@@ -368,6 +370,7 @@ export class PipecatClient extends RTVIEventEmitter {
   protected _disconnectOnBotDisconnect: boolean;
   declare protected _messageDispatcher: MessageDispatcher;
   protected _functionCallCallbacks: Record<string, FunctionCallCallback> = {};
+  private _activeFunctionCalls?: Map<string, AbortController>;
   protected _abortController: AbortController | undefined;
   private _uiSnapshotStreamer: A11ySnapshotStreamer | undefined;
   private _pendingUISnapshot: A11ySnapshot | undefined;
@@ -569,6 +572,7 @@ export class PipecatClient extends RTVIEventEmitter {
         this.emit(RTVIEvent.BotReady, botReadyData);
       },
       onBotDisconnected: (p) => {
+        this._abortFunctionCalls();
         // The client can stay connected after the bot leaves. Its delivery
         // is over, but its version and capabilities are kept while the
         // client is connected.
@@ -1148,6 +1152,7 @@ export class PipecatClient extends RTVIEventEmitter {
    * again, and connect() applies the flags unless the client is as-is.
    */
   private _endSession(): void {
+    this._abortFunctionCalls();
     this._inSession = false;
     this._devicesTouched = false;
   }
@@ -2081,13 +2086,18 @@ export class PipecatClient extends RTVIEventEmitter {
       }
       case RTVIMessageType.LLM_FUNCTION_CALL_IN_PROGRESS: {
         const data = ev.data as LLMFunctionCallInProgressData;
-        this._maybeTriggerFunctionCallCallback(data);
+        void this._maybeTriggerFunctionCallCallback(data);
         this._options.callbacks?.onLLMFunctionCallInProgress?.(data);
         this.emit(RTVIEvent.LLMFunctionCallInProgress, data);
         break;
       }
       case RTVIMessageType.LLM_FUNCTION_CALL_STOPPED: {
         const data = ev.data as LLMFunctionCallStoppedData;
+        if (data.cancelled === true) {
+          const controller = this._activeFunctionCalls?.get(data.tool_call_id);
+          this._activeFunctionCalls?.delete(data.tool_call_id);
+          controller?.abort();
+        }
         this._options.callbacks?.onLLMFunctionCallStopped?.(data);
         this.emit(RTVIEvent.LLMFunctionCallStopped, data);
         break;
@@ -2099,7 +2109,7 @@ export class PipecatClient extends RTVIEventEmitter {
           tool_call_id: data.tool_call_id,
           arguments: data.args,
         };
-        this._maybeTriggerFunctionCallCallback(inProgressData);
+        void this._maybeTriggerFunctionCallCallback(inProgressData);
         if (this._options.callbacks?.onLLMFunctionCall) {
           if (!this._llmFunctionCallWarned) {
             logger.warn(
@@ -2125,7 +2135,15 @@ export class PipecatClient extends RTVIEventEmitter {
     }
   }
 
-  private _maybeTriggerFunctionCallCallback(
+  private _abortFunctionCalls(): void {
+    const active = this._activeFunctionCalls;
+    if (!active) return;
+    this._activeFunctionCalls = undefined;
+    for (const controller of active.values()) controller.abort();
+    active.clear();
+  }
+
+  private async _maybeTriggerFunctionCallCallback(
     data: LLMFunctionCallInProgressData
   ) {
     // Function call callbacks are meant only for function calls that need information
@@ -2135,28 +2153,40 @@ export class PipecatClient extends RTVIEventEmitter {
     // traditional onLLMFunctionCallStarted/InProgress/Stopped events instead.
     if (!data.function_name) return;
     const fc = this._functionCallCallbacks[data.function_name];
-    if (fc) {
-      const params = {
-        functionName: data.function_name ?? "",
+    if (!fc) return;
+
+    const id = data.tool_call_id;
+    const controller = new AbortController();
+    const active = (this._activeFunctionCalls ??= new Map());
+    const previous = active.get(id);
+    active.set(id, controller);
+    previous?.abort();
+
+    try {
+      const result = await fc({
+        functionName: data.function_name,
         arguments: data.arguments ?? {},
-      };
-      fc(params)
-        .then((result) => {
-          if (result == undefined) {
-            return;
-          }
-          this._sendMessage(
-            new RTVIMessage(RTVIMessageType.LLM_FUNCTION_CALL_RESULT, {
-              function_name: data.function_name,
-              tool_call_id: data.tool_call_id,
-              arguments: data.arguments ?? {},
-              result,
-            } as LLMFunctionCallResultResponse)
-          );
-        })
-        .catch((error) => {
-          logger.error("Error in function call callback", error);
-        });
+        signal: controller.signal,
+      });
+      // A handler may ignore its signal and return after cancellation.
+      if (controller.signal.aborted || result == undefined) return;
+      this._sendMessage(
+        new RTVIMessage(RTVIMessageType.LLM_FUNCTION_CALL_RESULT, {
+          function_name: data.function_name,
+          tool_call_id: id,
+          arguments: data.arguments ?? {},
+          result,
+        } as LLMFunctionCallResultResponse)
+      );
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        logger.error("Error in function call callback", error);
+      }
+    } finally {
+      // An earlier call can settle after the same ID has been reused.
+      if (active.get(id) === controller) {
+        active.delete(id);
+      }
     }
   }
 
