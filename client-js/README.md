@@ -68,6 +68,22 @@ pcClient.on(RTVIEvent.Disconnected, () => {
 });
 ```
 
+## Cancelling client functions
+
+Pass the handler's `signal` to cancellable work such as `fetch`:
+
+```ts
+pcClient.registerFunctionCallHandler("get_weather", async ({ signal }) => {
+  const response = await fetch("/api/weather", { signal });
+  return response.json();
+});
+```
+
+If the server cancels a call, the SDK aborts its signal. Other calls to the
+same function keep running. Leaving the session or losing the bot aborts all
+pending calls. A handler that ignores the signal may keep running, but the SDK
+discards its late result. Cancellation does not undo completed side effects.
+
 ## UI Worker Protocol (v1)
 
 `PipecatClient` includes the client-side UI Worker Protocol primitives for sending UI events, streaming UI snapshots, receiving UI commands, observing UI job-group lifecycle events, and cancelling in-flight UI job groups. See the package CHANGELOG for the full v1 API entry and the generated docs for API details.
