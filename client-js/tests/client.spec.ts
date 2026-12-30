@@ -2042,6 +2042,22 @@ describe("uploadFile endpoint selection", () => {
     expect(result.source).toEqual({ type: "url", url: "pipecat:abc-123" });
   });
 
+  test("resolves the upload URL when the start endpoint is relative to the page", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ fileUploadUrl: "/sessions/s1/files" }))
+    );
+    await client.startBot({ endpoint: "/api/start" });
+    fetchMock.mockResolvedValueOnce(new Response(uploadResponse));
+
+    await client["_uploadFile"](
+      new File(["data"], "photo.jpg", { type: "image/jpeg" })
+    );
+
+    expect(fetchedUrls()[1]).toBe(
+      new URL("/sessions/s1/files", document.baseURI).toString()
+    );
+  });
+
   test("uses an absolute advertised fileUploadUrl as-is", async () => {
     await startBotReturning({
       fileUploadUrl: "https://uploads.example.invalid/u/files",
