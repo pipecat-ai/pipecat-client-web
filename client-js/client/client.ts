@@ -1870,7 +1870,9 @@ export class PipecatClient extends RTVIEventEmitter {
 
     let uploadUrl: string;
     try {
-      uploadUrl = new URL(endpoint, base).toString();
+      // The start endpoint can itself be relative to the page ("/api/start").
+      const absoluteBase = base && new URL(base, globalThis.document?.baseURI);
+      uploadUrl = new URL(endpoint, absoluteBase).toString();
     } catch {
       throw new RTVIErrors.RTVIError(
         `Unable to resolve upload URL "${endpoint}"` +
