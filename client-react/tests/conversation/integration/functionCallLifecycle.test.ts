@@ -1,6 +1,15 @@
-import { createStoreHarness } from "../helpers/storeHarness";
-import { conversation, playScenario } from "../helpers/conversationDSL";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from "@jest/globals";
+
 import { expectMessages } from "../helpers/assertions";
+import { conversation, playScenario } from "../helpers/conversationDSL";
+import { createStoreHarness } from "../helpers/storeHarness";
 
 describe("function call lifecycle - integration", () => {
   let harness: ReturnType<typeof createStoreHarness>;
@@ -151,6 +160,70 @@ describe("function call lifecycle - integration", () => {
   // Event ordering edge cases via DSL lifecycle options
   // -----------------------------------------------------------------------
   describe("event ordering edge cases", () => {
+    it("keeps the name from Started when later events omit it", () => {
+      harness.handleFunctionCallStarted({ function_name: "search" });
+      harness.handleFunctionCallInProgress({
+        tool_call_id: "call_1",
+        args: { q: "weather" },
+      });
+      expect(harness.getMessages()[0].functionCall?.function_name).toBe("search");
+
+      harness.handleFunctionCallStopped({
+        tool_call_id: "call_1",
+        cancelled: false,
+        result: "sunny",
+      });
+      expect(harness.getMessages()[0].functionCall).toEqual({
+        tool_call_id: "call_1",
+        function_name: "search",
+        status: "completed",
+        args: { q: "weather" },
+        result: "sunny",
+        cancelled: false,
+      });
+    });
+
+    it("keeps known arguments and name on a partial progress update", () => {
+      harness.handleFunctionCallInProgress({
+        tool_call_id: "call_1",
+        function_name: "search",
+        args: { q: "weather" },
+      });
+      harness.handleFunctionCallInProgress({ tool_call_id: "call_1" });
+
+      expect(harness.getMessages()[0].functionCall).toMatchObject({
+        function_name: "search",
+        args: { q: "weather" },
+      });
+
+      harness.handleFunctionCallInProgress({
+        tool_call_id: "call_1",
+        function_name: "lookup",
+        args: {},
+      });
+      expect(harness.getMessages()[0].functionCall).toMatchObject({
+        function_name: "lookup",
+        args: {},
+      });
+    });
+
+    it("keeps the name when a call is cancelled before InProgress", () => {
+      harness.handleFunctionCallStarted({ function_name: "search" });
+      harness.handleFunctionCallStopped({
+        tool_call_id: "call_1",
+        cancelled: true,
+      });
+      expectMessages(harness.getMessages(), [
+        {
+          role: "function_call",
+          functionName: "search",
+          functionStatus: "completed",
+          cancelled: true,
+          final: true,
+        },
+      ]);
+    });
+
     it("handles Started -> Stopped (skipping InProgress)", () => {
       const scenario = conversation()
         .functionCall("quick_fn", {
