@@ -1164,6 +1164,19 @@ export function addFunctionCall(
   set(messagesAtom, processedMessages);
 }
 
+function mergeFunctionCallData(
+  current: FunctionCallData,
+  updates: Partial<FunctionCallData>
+): FunctionCallData {
+  // Later RTVI events may omit the name and arguments for the same call.
+  return {
+    ...current,
+    ...updates,
+    function_name: updates.function_name ?? current.function_name,
+    args: updates.args ?? current.args,
+  };
+}
+
 export function updateFunctionCall(
   get: Getter,
   set: Setter,
@@ -1188,10 +1201,7 @@ export function updateFunctionCall(
     ...existing,
     updatedAt: new Date().toISOString(),
     final: updates.status === "completed" ? true : existing.final,
-    functionCall: {
-      ...existing.functionCall!,
-      ...updates,
-    },
+    functionCall: mergeFunctionCallData(existing.functionCall!, updates),
   };
   messages[index] = updated;
 
@@ -1225,10 +1235,7 @@ export function updateLastStartedFunctionCall(
   const updated: ConversationMessage = {
     ...existing,
     updatedAt: new Date().toISOString(),
-    functionCall: {
-      ...existing.functionCall!,
-      ...updates,
-    },
+    functionCall: mergeFunctionCallData(existing.functionCall!, updates),
   };
   messages[index] = updated;
 
