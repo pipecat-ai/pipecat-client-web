@@ -1890,10 +1890,9 @@ export class PipecatClient extends RTVIEventEmitter {
       headers,
     });
 
-    const response = await makeRequest(
-      { endpoint: request, timeout },
-      this._abortController
-    );
+    // No shared abort controller: a timeout aborts it for good, so one slow
+    // upload would fail every later one.
+    const response = await makeRequest({ endpoint: request, timeout });
     return response as RTVIFile;
   }
 
