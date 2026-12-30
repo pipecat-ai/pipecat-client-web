@@ -2080,6 +2080,55 @@ describe("uploadFile endpoint selection", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  test("an upload that times out doesn't cancel the others", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ fileUploadUrl: "/files" }))
+    );
+    await client.startBot({
+      endpoint: "https://example.invalid/start",
+      timeout: 100,
+    });
+    // Like fetch: rejects once the signal aborts, else answers after delayMs.
+    const respondAfter = (delayMs: number) => (request: unknown) =>
+      new Promise<Response>((resolve, reject) => {
+        const { signal } = request as Request;
+        const abort = () => reject(new Error("Aborted"));
+        if (signal.aborted) abort();
+        signal.addEventListener("abort", abort);
+        setTimeout(() => resolve(new Response(uploadResponse)), delayMs);
+      });
+    fetchMock
+      .mockImplementationOnce(respondAfter(1000))
+      .mockImplementationOnce(respondAfter(75))
+      .mockImplementationOnce(respondAfter(75));
+    const upload = () =>
+      client["_uploadFile"](
+        new File(["data"], "photo.jpg", { type: "image/jpeg" })
+      ).then(
+        () => "uploaded",
+        (error: Error) => error.message
+      );
+
+    jest.useFakeTimers();
+    try {
+      const slow = upload();
+      await jest.advanceTimersByTimeAsync(50);
+      // Still uploading when the first one times out.
+      const overlapping = upload();
+      await jest.advanceTimersByTimeAsync(100);
+      const later = upload();
+      await jest.advanceTimersByTimeAsync(100);
+
+      expect(await Promise.all([slow, overlapping, later])).toEqual([
+        "Timed out",
+        "uploaded",
+        "uploaded",
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("disconnect clears the start-bot response used for uploads", async () => {
     await startBotReturning({ fileUploadUrl: "/files" });
     await client.disconnect();
